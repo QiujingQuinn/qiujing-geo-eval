@@ -35,3 +35,8 @@ inbox/
 runs/
 *.log
 .coverage*
+
+!/src/geo_eval/planner/
+!/src/geo_eval/planner/*.py
+!/src/geo_eval/storage/
+!/src/geo_eval/storage/*.py

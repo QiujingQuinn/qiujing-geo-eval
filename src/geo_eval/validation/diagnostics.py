@@ -6,14 +6,28 @@ from dataclasses import asdict, dataclass
 VERSION = "2.0.0"
 LIMIT = 1000
 ERRORS = {
-    "invalid_argument": (2, "Unknown contract object."),
+    "internal_error": (1, "Unexpected internal error."),
+    "invalid_csv": (2, "Invalid query CSV."),
+    "duplicate_key": (3, "Duplicate record or combination."),
+    "dangling_ref": (3, "Referenced plan record is missing."),
+    "invalid_state": (3, "Invalid state or time window."),
+    "invalid_scope": (3, "Inconsistent scope, applicability or reason."),
+    "invalid_gold": (3, "Invalid baseline or validity period."),
+    "conflict": (3, "Conflicting inputs or existing target."),
+    "analysis_incomplete": (3, "Full dataset and freeze validation unavailable."),
+    "unsafe_path": (4, "Unsafe path, file identity or shared access."),
+    "anchor_missing": (4, "Independent digest required."),
+    "anchor_mismatch": (4, "Independent digest does not match."),
+    "lock_busy": (5, "Study lock already exists."),
+    "interrupted": (5, "Operation interrupted. Inspect locks and staging."),
+    "invalid_argument": (2, "Invalid argument or contract object."),
     "parse_error": (2, "Invalid JSON input."),
     "invalid_schema": (3, "Input violates a contract constraint."),
-    "integrity_error": (4, "Built-in contract integrity check failed."),
-    "io_error": (5, "Cannot read input or built-in resource."),
+    "integrity_error": (4, "Integrity check failed."),
+    "io_error": (5, "Cannot complete a local file operation."),
     "resource_limit": (5, "Input exceeds a resource limit."),
 }
-PRIORITY = (0, 2, 3, 5, 4)
+PRIORITY = (0, 1, 2, 3, 5, 4)
 
 
 @dataclass(frozen=True)
@@ -28,7 +42,10 @@ class Diagnostic:
 
 
 class Failure(Exception):
-    def __init__(self, code, *, field=None, location=None, rule=None):
+    def __init__(self, code, *, field=None, location=None, rule=None,
+                 details=None, anchor_status="not_checked"):
+        self.details = details
+        self.anchor_status = anchor_status
         self.code = code
         self.exit_code, message = ERRORS[code]
         self.field = field
