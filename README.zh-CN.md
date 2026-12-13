@@ -2,7 +2,7 @@
 
 [English](README.md) · 秋鲸 Quinn · 拟 v0.1.0 · 尚未发布
 
-候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录、交换私人 Claim Matrix 候选、记录人工裁决及冻结数据。
+候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录、交换私人 Claim Matrix 候选、记录人工裁决、冻结数据、生成报告并复算。
 
 ## 从源码根目录运行
 
@@ -59,7 +59,7 @@ $expected = Read-Host 'Independent SHA-256'
 
 `validate` 核对计划包或导入草稿、引用关系、窗口、原件、清单及可选的独立小写十六进制摘要。未给外部摘要时为 `diagnostic_only` 和 `unanchored`。摘要匹配仅涵盖计划。渠道适用性和证据仍须单独核验。`--require-frozen` 要求独立摘要及完整重放通过的冻结包。不能据此证明事实或来源。
 
-全局 `--json` 输出一份 DiagnosticReport 加 LF。退出码 0 表示成功、相同重放或仅诊断，1 为内部错误，2 为参数或解析错误，3 为契约、冲突或不支持的数据集检查，4 为完整性或不安全路径，5 为 IO、锁或资源限制。省略该选项时输出人读摘要。修订须用新目标。保留中断暂存和遗留锁待人工检查，恢复前核对已提交版本清单与独立摘要。重命名不能保证断电持久性或抵御恶意共同写入。
+全局 `--json` 输出一份 DiagnosticReport 加 LF。退出码 0 表示成功、相同重放或仅诊断，1 为内部错误，2 为参数或解析错误，3 为契约、冲突或不支持的数据集检查，4 为完整性或不安全路径，5 为 IO、锁或资源限制，6 为验证后复算不一致。省略该选项时输出人读摘要。修订须用新目标。保留中断暂存和遗留锁待人工检查，恢复前核对已提交版本清单与独立摘要。重命名不能保证断电持久性或抵御恶意共同写入。
 
 文件系统测试需要在工程同级预先准备私人目录 `04-M2-Test-Workspace`，在其中创建隔离的合成案例并留存待查。创建链接需要已有权限，受阻或跳过不能证明拒绝链接有效。
 
@@ -101,7 +101,29 @@ Claim Matrix 0.1.0 需要六表 JSON 快照（schema_version 为 1）和 ClaimMa
 4. 新文件只通过 `--assets` 提供，全部资产已留存时可省略。按引用放入 UTF-8 的 `raw/*.txt` 与 `provenance/*`，包括 Gold 依据。新增资产使用新路径，旧路径复用要求字节相同。保留来源版本、许可和披露限制。展示字段不改，只补录实际观察的最终网址。迟补引用还要求所选原文含展示网址，并提供采集记录 `provenance/display-<citation_id 的 UTF-8 SHA256>.json`，恰含 `citation_id, run_id, displayed_url, displayed_locator, position, display_status, raw_sha256, selected_attempt_id`。采集依据、权利与语义仍须人工核实。
 5. 每个移除的裁决均须在 `withdrawals` 指明类型、ID 和理由。显式修订或撤回依赖项。终止 ID 不复用，仅固定需求键允许新裁决续接。撤回保留历史。`provenance/` 下的 `import-<hash>` 按研究和数据版本关联操作记录、父数据集与清单、适用的原始 Patch、已处理待办及资产摘要。`view-<hash>` 关联研究和标注版本，`event-<hash>.json` 保存各次完整裁决或撤回。请保留这些私人命名空间。历史文件计入每份快照的文件与批次上限。
 
-冻结从合法草稿生成新版本，要求每槽一条 Run、选定人工视图、适用覆盖及总体裁决齐备、历史可重放、无待办。核验后仍无法判断的项目保留有理由的 unknown。尚未完成的工作列入待办，确认无法补齐的残缺清单用 `inaccessible` 说明。验证从原件和 Patch 重建。请在包外独立保管清单，以识别本地全套记录被协同替换。历史锚点仍属回顾性。未提供自动标注、网址访问、报告复算或隐私删除。
+冻结从合法草稿生成新版本，要求每槽一条 Run、选定人工视图、适用覆盖及总体裁决齐备、历史可重放、无待办。核验后仍无法判断的项目保留有理由的 unknown。尚未完成的工作列入待办，确认无法补齐的残缺清单用 `inaccessible` 说明。验证从原件和 Patch 重建。请在包外独立保管清单，以识别本地全套记录被协同替换。历史锚点仍属回顾性。未提供自动标注、网址访问或隐私删除。
+
+## 评价冻结研究并复算
+
+沿用同一私人工作区和包外独立保管的 Plan 摘要。历史流程请先将人工复核命令中的 `draft2` 换成 `revised`，设 `$expected = $next`，将标注导入及冻结的数据版本分别提高到 1.2.0、2.0.0。历史输入仅限私人保管。两条路径都要先确认当前计划与读取权限，分析 ID 避免敏感信息。配置仅接受下列两个字段。政策摘要覆盖完整规范 analysis_policy，不能用来授权变更计划。
+
+```powershell
+$bundle = 'frozen'
+$policy = & .\.venv\Scripts\python.exe -IB -X utf8 -c "import sys,hashlib,pathlib; sys.path.insert(0,'src'); from geo_eval.contract import loads; from geo_eval.planner import encode; print(hashlib.sha256(encode(loads(pathlib.Path(sys.argv[1]).read_bytes())['analysis_policy'])).hexdigest())" (Join-Path $root "$bundle/plan.json")
+if ($LASTEXITCODE -ne 0) { throw 'Policy digest failed' }
+$config = Join-Path $root 'inbox/analysis.json'
+if (Test-Path -LiteralPath $config) { throw 'Use a fresh config path' }
+[IO.File]::WriteAllText($config, (@{analysis_id='Study.A1'; policy_sha256=$policy} | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json evaluate --bundle $bundle --config inbox/analysis.json --out analysis1 --expected-plan-sha256 $expected
+if ($LASTEXITCODE -ne 0) { throw 'Review evaluation diagnostics' }
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json reproduce --bundle $bundle --analysis analysis1 --out reproduced1 --expected-plan-sha256 $expected
+```
+
+本地打开 `report.md`，先看 `gates.json`。其他确定性文件为 `metrics.json`、`groups.json`、`details.csv` 和 `issues.csv`。按组 ID 和指标 ID 追查贡献对象。CSV 按 UTF-8 文本读取，非空的 unit_ids、label、reason_codes、object_type、message 用 JSON 解析，空字段表示 null。`analysis.json` 绑定输入清单、版本、政策摘要及六份哈希。八文件清单还覆盖记录标注版本、系统和计时的 `provenance/environment.json`。在包外保管清单摘要。文件与包内哈希可被同时替换，单靠包内记录无法证明来源。
+
+study 描述全计划。比较时查看固定问题、版本、条件和时间窗的分层。核心与宏组的市场和语言值采用 UTF-8 文本 SHA-256。风险子组仅通过父组 ID 追溯来源。七态须结合重试数解读。缺窗时无法计算完整时间序列的样本标准差。宏平均对层内核心问题等权，缺失时仅提供已知部分诊断。相似度按精确 pair 比率等权平均，保留错误事实。单重复组超过 100 个有效回答时相似度为 incomplete，原因为 `resource_limit`。按覆盖数和原因码区分排除与未知。低质量即使稳定也不代表优质。
+
+Wilson 95% 取 z = 1.959963984540054，仅用于有独立抽样依据、标签完整的二元计数。重复核心、延续会话或条件不可核实时不报区间。独立性理由须人工核查。逻辑界限另列。模板跟随 analysis_version。两条命令都从冻结原件恢复精确贡献，包括超出 D30 的字段。六份载荷不含环境时间。门槛失败或局部 pair 超限可正常退出 0。退出 6 表示验证后确定性字节仍不一致。核查诊断，新分析使用新目录。同目标重放须核对原环境记录和完整预期载荷。每文件上限 32 MiB，每批 100 MiB，超限可能无法导出。合成检查不能证明真实平台效果或保证性能。
 
 ## 内存评价
 
@@ -113,11 +135,11 @@ GEO-02 提及率计入人工标注的零结果和拒答。固定总体有未知�
 
 D31 保留计划中的原始十进制字符串。加权可见性和需求覆盖率的精确贡献、权重或其和超出 D30 无损表示范围时，仅受影响的数值字段为 null，所在记录标记 `outside_d30`。真实零值保留为 0。未知标签与未知适用性各自保留原因。可计算的比率保持相应状态，门槛使用舍入后的机器值。
 
-请保管冻结数据及独立摘要。评分时先校验精确贡献，输出前再从已验证的计划、选定裁决、对象身份及分组成员恢复权重，核对汇总、界限、条件率和机器值。单靠空字段无法还原权重。后续生成报告和复算时均须重复上述校验。
+请保管冻结数据及独立摘要。评分时先校验精确贡献，输出前再从已验证的计划、选定裁决、对象身份及分组成员恢复权重，核对汇总、界限、条件率和机器值。单靠空字段无法还原权重。生成报告和复算时均重复上述校验。
 
 两个事实集合均为空时，回答对以 `empty_union` 排除，明细贡献字段为 null，相似度不适用，不参与平均。仅一侧为空、另一侧非空时相似度为 0。
 
-`geo_eval.metrics.stability` 的稳定性函数接收选定的重复样本、一个回答对或含精确比率的可比时间窗。离散度描述总体，窗间标准差使用样本分母。调度、区间和报告文件待实现。CLI 尚无 `evaluate` 或 `reproduce` 命令，不设 GEO 总分。
+`geo_eval.metrics.stability` 的稳定性函数接收选定的重复样本、一个回答对或含精确比率的可比时间窗。离散度描述总体，窗间标准差使用样本分母。不设 GEO 总分。
 
 ### 事实身份一致性
 
@@ -140,6 +162,12 @@ JSON 拒绝开头的 BOM、重复键、非法 Unicode 和非有限数字。单�
 非零数的首位数量级须在 [−64, 127] 内。例如接受 `1e-64`，拒绝 `0.1e-64`。规范化输出普通十进制，去除小数部分多余尾零，正负零统一为 `0`。合法的等值写法产生相同字节，`1e64` 展开为 65 位整数后也能精确回读。单个规范化数字含符号最多 130 个 ASCII 字节，完整文档仍须单独检查容量。权重、阈值等十进制字符串的规则不变。
 
 内部 check 成功只说明结构符合要求。合成测试不能证明平台效果、事实准确性或研究结论。
+
+### 重放性能
+
+一次计分或分析调用内，仅当规范字节、对象定义、固定 Schema、格式及数值规则完全相同时，重放才可复用已成功的纯结构校验。最多保留 32 项，输入字节合计不超过 32 MiB。首次读取严格解析，后续读取重新构造容器并保留精确十进制数。校验缓存不落盘。
+
+重放仍完整重建历史并核对外部 Plan 摘要。每个已调度回答对均保留独立明细。报告核验重新推导分组与精确贡献。文件身份、权限、哈希、暂存回读与提交前输入复查均须执行。Windows 单进程先导目标为 30 秒和峰值工作集 512 MiB，实际耗时随机器与负载变化。
 
 ## 许可与反馈
 

@@ -7,6 +7,11 @@ import sys
 from . import __version__
 from .validation.diagnostics import Failure, report
 
+ANALYSIS = {
+    "evaluate": ("bundle config out expected-plan-sha256", ""),
+    "reproduce": ("bundle analysis out expected-plan-sha256", ""),
+}
+
 REVIEW = {
     "annotation-export": ("bundle out", "expected-plan-sha256"),
     "annotation-import": ("bundle input out data-version", "expected-plan-sha256 assets"),
@@ -35,7 +40,7 @@ class Once(argparse.Action):
 
 def _parser():
     parser = Parser(prog="geo-eval", allow_abbrev=False,
-                    description="GEO Eval (unreleased). Plans, human review, freeze and private exchanges. "
+                    description="GEO Eval (unreleased). Plans, human review, freeze, analysis and reproduction. "
                                 "See README for commands and workspace requirements.")
     parser.add_argument("--version", action="version",
                         version=f"%(prog)s {__version__} (unreleased)")
@@ -56,7 +61,7 @@ def _parser():
     validate.add_argument("--bundle", required=True, action=Once)
     validate.add_argument("--expected-plan-sha256", action=Once)
     validate.add_argument("--require-frozen", action="store_true")
-    for op, (required, optional) in (TRANSFERS | REVIEW).items():
+    for op, (required, optional) in (TRANSFERS | REVIEW | ANALYSIS).items():
         command = commands.add_parser(op, allow_abbrev=False)
         for name in required.split():
             command.add_argument("--" + name, required=True, action=Once)
@@ -79,6 +84,12 @@ def _execute(args):
     if op == "import":
         outcome = operations.import_runs(ws, **values)
         return "matched", outcome, "Draft import checked. Manual review remains pending."
+    if op in ANALYSIS:
+        from .analysis import execute
+
+        anchor, outcome = execute(ws, **values)
+        return anchor, outcome, ("All six payloads reproduced." if op == "reproduce"
+                                 else "Private analysis checked. Inspect gates and limitations.")
     if op in REVIEW:
         from .review import execute
 
@@ -110,7 +121,7 @@ def _execute(args):
 def main():
     argv = sys.argv[1:]
     machine = "--json" in argv
-    op = next((arg for arg in argv if arg in ("plan", "validate", "import", *TRANSFERS, *REVIEW)), "cli")
+    op = next((arg for arg in argv if arg in ("plan", "validate", "import", *TRANSFERS, *REVIEW, *ANALYSIS)), "cli")
     anchor = "not_checked"
     try:
         if (any(arg in {"-h", "--help", "--version"} for arg in argv)
@@ -121,7 +132,7 @@ def main():
         anchor, code, message = _execute(args)
         output = report([]).as_dict()
         output["status"] = "diagnostic_only" if anchor == "unanchored" else "ok"
-        kind = "Plan"
+        kind = "Analysis" if op in ANALYSIS else "Plan"
         if (op in ("import", "migrate-v1", "revise-migrated-plan", *REVIEW)
                 or code in ("draft", "historical_draft", "frozen")):
             kind = "Dataset"

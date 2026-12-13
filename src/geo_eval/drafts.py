@@ -3,9 +3,9 @@
 from hashlib import sha256
 import re
 
-from .adapters import Readers, admit, located
+from .adapters import Readers, located
 from .contract import loads
-from .contract.schema import validator
+from .exchange import document
 from .planner import encode
 from .planner.relations import validity, window
 from .storage.resolver import BATCH_LIMIT
@@ -271,7 +271,7 @@ class Draft:
                 if run["capture_complete"] != "yes":
                     yield _pending("run", rid, "capture_complete", "Verify incomplete capture.")
 
-    def payload(self):
+    def payload(self, *, proofs=None):
         why = dict(migration_ref=ABSENT, governance_as_of=PENDING,
                    governance_population_state=PENDING)
         if self.parent is None:
@@ -285,9 +285,4 @@ class Draft:
                        attempts=[self.events[k] for k in sorted(self.events)],
                        citations=[self.citations[k] for k in sorted(self.citations)],
                        **{key: [] for key in EMPTY})
-        data = encode(dataset)
-        reread = loads(data)
-        admit(validator("Dataset"), reread)
-        if encode(reread) != data:
-            raise Failure("integrity_error")
-        return {**self.files, "dataset.json": data}
+        return {**self.files, "dataset.json": document("Dataset", dataset, proofs=proofs)}

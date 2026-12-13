@@ -74,13 +74,18 @@ def _verify(doc):
     Draft202012Validator.check_schema(doc)
 
 
-def _load():
+def _pinned_bytes():
     try:
         data = _read()
     except OSError:
         raise Failure("io_error") from None
     if hashlib.sha256(data).hexdigest() != _PIN:
         raise Failure("integrity_error")
+    return data
+
+
+def _load():
+    data = _pinned_bytes()
     try:
         doc = json.loads(data.decode("utf-8"), parse_float=Decimal)
         _verify(doc)

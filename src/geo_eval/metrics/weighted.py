@@ -185,7 +185,12 @@ def demand_basis(gid, view, samples):
 
 
 def recover_weighted(view, scope, name):
-    """Reconstruct study or risk-subgroup contributions from a verified view."""
+    """Reconstruct additive contributions from a verified view and Plan scope."""
+    if scope["group_type"] != "study":
+        from .groups import basis, schedule
+
+        _verify(scope["group_type"] in {"repeat", "core_query", "temporal"} and name in WEIGHTED)
+        return basis(view, scope, name, schedule(view))
     all_slots = [s.slot["slot_id"] for s in view.samples]
     parent = group("study", all_slots)
     samples = view.samples

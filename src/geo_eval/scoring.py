@@ -7,7 +7,7 @@ from hashlib import sha256
 from .annotation import replay
 from .contract import loads
 from .contract.schema import validator
-from .exchange import require
+from .exchange import _ReplayChecks, require
 from .metrics.core import group, rounded
 from .metrics.scopes import study
 from .metrics.view import _project
@@ -24,13 +24,14 @@ def verified_view(payloads, expected_plan, expected_manifest):
     require(sha256(manifest(files)).hexdigest() == expected_manifest, "integrity_error")
     require("dataset.json" in files and "plan.json" in files, "invalid_state")
     require(sha256(files["plan.json"]).hexdigest() == expected_plan, "anchor_mismatch")
-    anchor = replay(files, expected_plan)
-    data = loads(files["dataset.json"])
+    proofs = _ReplayChecks()
+    anchor = replay(files, expected_plan, proofs=proofs)
+    data = proofs.fresh("Dataset", files["dataset.json"])
     require(data["bundle_state"] == "frozen" and not data["pending_items"], "invalid_state")
     return anchor, _project(data)
 
 
-def _check_metric(row, basis):
+def _check_metric(row, basis, *, nonadditive=False):
     n, d, v = (row[k] for k in ("numerator", "denominator", "value"))
     require(row["details_ref"] == "details.csv" and row["interval"] is None, "invalid_state")
     require((v is not None) == (row["status"] in ("measured", "confirmed_only")), "invalid_state")
@@ -46,7 +47,7 @@ def _check_metric(row, basis):
         require(x is None or 0 <= x <= 1 and x == rounded(x), "invalid_state")
     if row["unit"] == "count":
         require(d is None and (v is None or type(v) is int and v == n and v >= 0), "invalid_state")
-    elif row["unit"] == "ratio":
+    elif row["unit"] == "ratio" and not nonadditive:
         require(d is None or d >= 0 and (n is None or 0 <= n <= d), "invalid_state")
         if basis is not None:
             basis.check_result(row)
@@ -54,12 +55,23 @@ def _check_metric(row, basis):
             require(d and v == rounded(Fraction(n) / Fraction(d)), "invalid_state")
 
 
-def validate_records(records, gates, *, view=None):
+def validate_records(records, gates, *, view=None, complete=False):
     """Validate the five frozen definitions, numeric closure and local identities."""
     schemas = {k: validator(k) for k in (
         "ReportGroup", "MetricResult", "ReportDetail", "ReportIssue", "GateResult")}
 
+    if complete:
+        from .metrics.groups import basis as recover, schedule
+        from .metrics.statistics import DESIGN
+        from .report_checks import flat_check, verify_graph
+        scopes = schedule(view)
+        verify_graph(view, records, gates, scopes)
+        detail_check = flat_check(schemas["ReportDetail"])
+
     def check(kind, obj):
+        if complete and kind == "ReportDetail":
+            detail_check(obj)
+            return
         require(schemas[kind].is_valid(obj) and loads(encode(obj)) == obj, "invalid_schema")
 
     ids = {r.gid for r in records}
@@ -77,7 +89,8 @@ def validate_records(records, gates, *, view=None):
         contributions = defaultdict(list)
         weighted_details = defaultdict(list)
         require(r.gid == g["group_id"], "invalid_scope")
-        if view is None or r._weighted:
+        macro = complete and g["group_type"] == "macro"
+        if not macro and (view is None or r._weighted):
             require(set(r._weighted) == set(WEIGHTED).intersection(r.metrics), "invalid_scope")
         for d in r.details:
             check("ReportDetail", d)
@@ -109,15 +122,22 @@ def validate_records(records, gates, *, view=None):
             check("MetricResult", row)
             require(row["group_id"] == r.gid and row["metric_id"] == name, "invalid_scope")
             basis = None
-            if name in WEIGHTED:
-                basis = (recover_weighted(view, g, name) if view is not None
+            if name in WEIGHTED and not macro:
+                basis = (recover(view, g, name, scopes) if complete else
+                         recover_weighted(view, g, name) if view is not None
                          else r._weighted[name])
                 require(basis.gid == r.gid and basis.name == name and row["unit"] == "ratio",
                         "invalid_scope")
                 basis.check_details(weighted_details[name])
             else:
                 require("outside_d30" not in row["reason_codes"], "invalid_state")
-            _check_metric(row, basis)
+            if complete:
+                codes = row["reason_codes"]
+                require((DESIGN in codes) == (row["interval"] is None), "invalid_state")
+                row = dict(row, interval=None, reason_codes=[c for c in codes if c != DESIGN])
+            _check_metric(row, basis, nonadditive=macro or complete and name.startswith("stability."))
+            if macro:
+                continue
             if name.startswith("stability.") or name == "citation.quality_summary":
                 continue
             parts = contributions[name]

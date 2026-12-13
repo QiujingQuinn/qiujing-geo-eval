@@ -5,7 +5,7 @@
 The candidate distribution name is `qiujing-geo-eval`. The local `geo_eval`
 package checks one UTF-8 JSON input against a built-in GEO Eval definition.
 The CLI checks local plans, imports drafts, migrates historical records
-and exchanges private Claim Matrix candidates. It supports human review and freeze.
+and exchanges private Claim Matrix candidates. It supports human review, freeze, evaluation and reproduction.
 
 ## Run from the source root
 
@@ -131,7 +131,7 @@ only the plan. Channel applicability and evidence require separate review.
 Global `--json` emits one DiagnosticReport and LF. Exit codes are 0 for
 success, identical replay or diagnostics, 1 for internal errors, 2 for
 arguments or parsing, 3 for contract, conflict or unsupported dataset
-checks, 4 for integrity or unsafe paths, and 5 for I/O, locks or limits.
+checks, 4 for integrity or unsafe paths, 5 for I/O, locks or limits, and 6 for a verified reproduction mismatch.
 Without this flag, read the human summary. Use a new target for a revision.
 Retain interrupted staging and stale locks for manual inspection. Verify the
 last committed manifest and independent digest before recovery. A rename
@@ -260,8 +260,65 @@ judgments as explained unknowns after review. Use pending items for unfinished
 work and `inaccessible` for confirmed irretrievable incomplete inventories.
 Validation rebuilds from originals and patches. Retain independent manifests
 to detect coordinated replacement of all local records. Historical anchors
-remain retrospective. There is no automatic labeling, URL retrieval, report
-reproduction or privacy deletion.
+remain retrospective. There is no automatic labeling, URL retrieval or privacy deletion.
+
+## Evaluate a frozen study and reproduce it
+
+Use the same private workspace and independent Plan digest. For a revised
+historical draft, replace `draft2` with `revised`, use `$expected = $next`,
+and raise the annotation-import and freeze data versions to 1.2.0 and 2.0.0.
+Keep the historical inputs private. In either workflow check the current
+Plan and authorization before reading it. Use a non-sensitive analysis ID.
+Only the two fields below are allowed. The policy hash uses the entire
+canonical analysis_policy. It cannot authorize a different plan.
+
+```powershell
+$bundle = 'frozen'
+$policy = & .\.venv\Scripts\python.exe -IB -X utf8 -c "import sys,hashlib,pathlib; sys.path.insert(0,'src'); from geo_eval.contract import loads; from geo_eval.planner import encode; print(hashlib.sha256(encode(loads(pathlib.Path(sys.argv[1]).read_bytes())['analysis_policy'])).hexdigest())" (Join-Path $root "$bundle/plan.json")
+if ($LASTEXITCODE -ne 0) { throw 'Policy digest failed' }
+$config = Join-Path $root 'inbox/analysis.json'
+if (Test-Path -LiteralPath $config) { throw 'Use a fresh config path' }
+[IO.File]::WriteAllText($config, (@{analysis_id='Study.A1'; policy_sha256=$policy} | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json evaluate --bundle $bundle --config inbox/analysis.json --out analysis1 --expected-plan-sha256 $expected
+if ($LASTEXITCODE -ne 0) { throw 'Review evaluation diagnostics' }
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json reproduce --bundle $bundle --analysis analysis1 --out reproduced1 --expected-plan-sha256 $expected
+```
+
+Open `report.md` locally. Check `gates.json` before interpreting results.
+The other deterministic files are `metrics.json`, `groups.json`, `details.csv`
+and `issues.csv`. Follow a group and metric ID to the contributing objects.
+Read CSV as UTF-8 text. Parse unit_ids, label, reason_codes, object_type and
+message as JSON when present. Empty fields mean null. The original input
+manifest, versions, policy digest and six hashes are bound in `analysis.json`.
+The eight-file manifest also covers `provenance/environment.json` with the
+annotation version, system and timing. Keep an independent copy of the
+manifest digest. A coordinated rewrite of the files and internal hashes
+cannot authenticate their origin.
+
+The study describes all slots. Use fixed Query, version, condition and window
+strata for comparisons. Market and language in core and macro keys are SHA-256
+of UTF-8 text. A risk subgroup points to its parent only for provenance.
+Read the seven statuses alongside the retry count. Missing windows block
+complete temporal SD. Macro means give equal weight to each core in the
+stratum. Missing cores leave only a conditional diagnostic. Similarity
+averages exact pair ratios, including incorrect facts. Above 100 valid
+answers per repeat group, similarity is incomplete with `resource_limit`.
+Use coverage and reason codes to distinguish exclusions and unknowns.
+Consistent low quality is still low quality.
+
+Wilson 95% uses z = 1.959963984540054 for fully observed binary counts under
+justified independent sampling. Repeated cores, continued sessions and
+unverified conditions preclude the interval. Review the actual independence
+rationale yourself. Logical bounds describe unknown labels separately.
+The template follows analysis_version. The two commands rebuild exact
+contributions even when a field is outside D30. The six payloads contain no
+environment clock. A failed gate or a local pair limit can coexist with exit
+0. Exit 6 means deterministic bytes differed after validation. Always inspect
+the diagnostic. Use a new destination for a new analysis. Same-target replay
+requires the original receipt and full matching payloads. Each file must fit
+32 MiB and each batch 100 MiB. Resource limits can prevent export. No
+performance guarantee or evidence of real platform effects follows from
+synthetic checks.
 
 ## In-memory measures
 
@@ -298,8 +355,7 @@ Preserve the frozen data and independent digests. The scorer checks
 exact contributions before output. It recovers the weights from the
 verified plan, selected decisions, object IDs and group membership,
 then checks the sums, bounds, conditional rates and machine values.
-A null field alone cannot recover a weight. Future report generation
-and reproduction must repeat these checks.
+A null field alone cannot recover a weight. Report generation and reproduction repeat these checks.
 
 A pair with two empty fact sets is excluded with `empty_union` and
 null contribution fields. Its similarity is unavailable and the pair
@@ -309,8 +365,7 @@ has similarity zero.
 The stability functions in `geo_eval.metrics.stability` take a selected
 repeat sample, a pair, or comparable windows with exact rates. Dispersion
 is a population description. Window SD uses the sample denominator.
-Scheduling, intervals and report files are pending. The CLI has no
-`evaluate` or `reproduce` command. There is no combined GEO score.
+There is no combined GEO score.
 
 ### Consistent fact keys
 
@@ -366,6 +421,21 @@ These rules do not change decimal strings used for weights or thresholds.
 
 The internal check establishes structure only. Synthetic tests provide no
 empirical evidence about platforms, factual accuracy or research outcomes.
+
+### Replay performance
+
+Within a single scoring or analysis call, replay can reuse a successful
+structural check for identical canonical bytes, the same definition, pinned
+schema, formats and numeric rules. It retains at most 32 entries and 32 MiB
+of input bytes. Every first read uses the strict parser. Later reads create
+fresh containers with exact decimals. No validation cache is saved to disk.
+
+Replay still reconstructs the full history and checks the external Plan digest.
+Every scheduled pair contributes its own row. Report verification rebuilds the
+groups and exact contributions. File identity, permissions, hashes, staging
+readback and the final input check remain mandatory. The single-process pilot
+targets 30 seconds and 512 MiB of peak working set on Windows. Actual times
+depend on the machine and its workload.
 
 ## Rights and feedback
 

@@ -101,6 +101,7 @@ class _Reader:
         start = self.pos
         if not self.take(b'"'):
             self.fail()
+        plain = self.pos
         remaining = TEXT_LIMIT
         while True:
             match = _SPECIAL.search(self.data, self.pos, self.pos + remaining + 1)
@@ -110,9 +111,13 @@ class _Reader:
             self.pos = match.start()
             if self.take(b'"'):
                 try:
+                    # No escape or control byte occurred in this string.
+                    if plain is not None:
+                        return self.data[plain:self.pos-1].decode("utf-8")
                     return json.loads(self.data[start:self.pos].decode("utf-8"))
                 except ValueError:
                     self.fail()
+            plain = None
             escape = _ESCAPE.match(self.data, self.pos)
             if not escape:
                 self.fail()

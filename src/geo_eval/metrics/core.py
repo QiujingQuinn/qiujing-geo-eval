@@ -21,7 +21,12 @@ def exact(x, reasons):
     """Encode a terminating sum only when D30 can represent it losslessly."""
     if x is None:
         return None
-    q = Fraction(x)
+    # Integers up to 64 digits need neither Decimal division nor expansion.
+    if type(x) is int and -10**64 < x < 10**64:
+        return x
+    q = x if type(x) is Fraction else Fraction(x)
+    if q.denominator == 1 and -10**64 < q.numerator < 10**64:
+        return q.numerator
     # Bound the decimal conversion even for long legal Plan strings. These
     # comparisons concern representation only. The accumulator keeps q.
     if q and (abs(q) < Fraction(1, 10**64) or abs(q) >= 10**128):

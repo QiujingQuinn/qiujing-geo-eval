@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 VERSION = "2.0.0"
 LIMIT = 1000
 ERRORS = {
+    "reproduce_mismatch": (6, "Deterministic payloads differ on reproduction."),
     "internal_error": (1, "Unexpected internal error."),
     "invalid_csv": (2, "Invalid CSV input."),
     "duplicate_key": (3, "Duplicate record or combination."),
@@ -36,7 +37,7 @@ ERRORS = {
     "io_error": (5, "Cannot complete a local file operation."),
     "resource_limit": (5, "Input exceeds a resource limit."),
 }
-PRIORITY = (0, 1, 2, 3, 5, 4)
+PRIORITY = (0, 1, 2, 3, 5, 4, 6)
 
 
 @dataclass(frozen=True)

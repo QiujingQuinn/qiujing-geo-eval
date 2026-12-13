@@ -2,7 +2,7 @@
 
 from .contract import FILE_LIMIT, loads
 from .drafts import ABSENT, prefix, version
-from .exchange import checked, digest, document, require
+from .exchange import _original, checked, digest, document, require
 from .judgments import TYPES, SOURCE, by, objects, validate_view
 from .planner import encode
 from .planner.relations import index, key
@@ -202,8 +202,9 @@ def view_marker(study, number):
     return "provenance/view-" + digest(encode([study, number])) + ".json"
 
 
-def advance(parent, number, raw=None, read=None):
-    data = loads(parent["dataset.json"])
+def advance(parent, number, raw=None, read=None, *, proofs=None):
+    body = parent["dataset.json"]
+    data = proofs.fresh("Dataset", body) if proofs is not None else loads(body)
     previous = data["data_version"]
     require(data["bundle_state"] == "draft", "invalid_state")
     require(version(number) > version(previous), "conflict")
@@ -264,12 +265,12 @@ def advance(parent, number, raw=None, read=None):
     files = {**parent, **extra}
     data.update(parent_data_version=previous, data_version=number)
     validate_view(data, files)
-    files["dataset.json"] = document("Dataset", data)
+    files["dataset.json"] = document("Dataset", data, proofs=proofs)
     manifest(files)
     return files
 
 
-def replay(files, expected):
+def replay(files, expected, *, proofs=None):
     """Peel off exact parent inventories. Rebuild forward without trusting events."""
     from . import history
     from .operations import _replay
@@ -278,8 +279,9 @@ def replay(files, expected):
         current = files
         steps = []
         remaining = BATCH_LIMIT
-        while True:
-            data = loads(current["dataset.json"])
+
+        def header(data):
+            nonlocal remaining, base
             require(isinstance(data, dict), "invalid_schema")
             plan = data.get("plan")
             require(isinstance(plan, dict) and isinstance(plan.get("study_id"), str), "invalid_schema")
@@ -287,10 +289,17 @@ def replay(files, expected):
             require(isinstance(number, str), "invalid_schema")
             base = prefix(plan["study_id"], number)
             if base + ".parent.json" not in current:
-                break
+                return False
             remaining -= len(current["dataset.json"]) + len(current[base + ".parent.sha256"])
             require(remaining >= 0, "resource_limit")
-            checked("Dataset", data)
+            return True
+
+        base = None
+        while True:
+            data = _original("Dataset", current["dataset.json"], header, proofs)
+            if base + ".parent.json" not in current:
+                break
+            number = data["data_version"]
             require(data["parent_data_version"] and version(data["parent_data_version"]) < version(number),
                     "invalid_history")
             control = current[base + ".parent.sha256"]
@@ -304,9 +313,10 @@ def replay(files, expected):
         if "provenance/migration.json" in current:
             status = history.replay(current, expected)
         else:
-            _, status = _replay(current, expected)
+            _, status = _replay(current, expected, proofs=proofs)
         for number, raw in reversed(steps):
-            current = advance(current, number, raw, lambda name, required: files[name])
+            current = advance(current, number, raw, lambda name, required: files[name],
+                              proofs=proofs)
         if current != files:
             if current["dataset.json"] != files["dataset.json"]:
                 raise Failure("invalid_history")

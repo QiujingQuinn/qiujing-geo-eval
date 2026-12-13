@@ -2,10 +2,9 @@
 
 from hashlib import sha256
 
-from .adapters import admit
 from .contract import loads
-from .contract.schema import validator
 from .drafts import Draft, EMPTY, prefix, raw_name, version
+from .exchange import _original
 from .planner import compare, prepare
 from .storage import publish
 from .storage.imports import Batch, check_version
@@ -48,8 +47,7 @@ def plan(ws, spec, out, queries=None):
                    lambda path: _inspect(ws, path)[0])
 
 
-def _replay(files, expected):
-    data = loads(files["dataset.json"])
+def _draft_header(data):
     if not isinstance(data, dict):
         raise Failure("invalid_schema")
     if (data.get("bundle_state") != "draft" or data.get("migration_ref") is not None
@@ -58,7 +56,11 @@ def _replay(files, expected):
     for key in ("runs", "attempts"):
         if isinstance(data.get(key), list) and len(data[key]) > 10000:
             raise Failure("resource_limit", field=key)
-    admit(validator("Dataset"), data)
+    return True
+
+
+def _replay(files, expected, *, proofs=None):
+    data = _original("Dataset", files["dataset.json"], _draft_header, proofs)
     plan = prepare(files["plan.json"])
     status = compare(plan, expected, data)
     if data["plan"]["anchor_origin"] != "prospective":
@@ -85,7 +87,7 @@ def _replay(files, expected):
         table = files[name + ".citations.csv"] if meta["citations"] else None
         draft.append(number, fmt, files[name + ".runs." + fmt], table,
                      lambda row: files[raw_name(row)])
-    if draft.payload() != files:
+    if draft.payload(proofs=proofs) != files:
         raise Failure("integrity_error")
     return draft, status
 

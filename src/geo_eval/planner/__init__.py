@@ -100,8 +100,10 @@ def encode(value):
             emit(b"]")
         elif type(obj) in (int, Decimal):
             emit(canonical_number(obj).encode("ascii"))
-        elif obj is None or type(obj) in (bool, str):
-            emit(json.dumps(obj, ensure_ascii=True).encode("ascii"))
+        elif type(obj) is str:
+            emit(json.encoder.encode_basestring_ascii(obj).encode("ascii"))
+        elif obj is None or type(obj) is bool:
+            emit(b"null" if obj is None else b"true" if obj else b"false")
         else:
             raise Failure("invalid_schema")
 

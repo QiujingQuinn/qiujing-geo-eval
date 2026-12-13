@@ -49,7 +49,8 @@ def dispersion(out, samples):
     return out.finish(name, "measured", _root(p*(1-p)), **fields)
 
 
-def jaccard(out, left, right):
+def pair_detail(out, left, right, *, comparable=True):
+    """Emit one observation. Single-pair and group summaries are separate."""
     name = "stability.fact_jaccard"
     pair = sorted([left.rid, right.rid])
     if left.rid == right.rid or not (left.valid and right.valid):
@@ -58,20 +59,32 @@ def jaccard(out, left, right):
         reason = "incomparable"
     elif any(s.annotation["claim_inventory_complete"] != "yes" for s in (left, right)):
         reason = "inventory_incomplete"
+    elif not comparable:
+        reason = "incomparable"
     else:
         reason = None
     if reason:
         out.detail(name, "pair", pair, reason, "excluded", reason=reason)
-        return out.finish(name, "unknown", reasons=[reason])
+        return reason, None, None, None
     a, b = ({f["semantic_key"] for f in s.facts} for s in (left, right))
     n, d = len(a & b), len(a | b)
     if not d:
         out.detail(name, "pair", pair, "empty_set", "excluded", reason="empty_union")
-        return out.finish(name, "not_applicable", n=0, d=0, eligible=0, unknown=0,
-                          reasons=["empty_union"])
+        return "empty_union", 0, 0, None
     value = rounded(Fraction(n, d))
     out.detail(name, "pair", pair, "both_present" if a and b else "empty_set",
                "included", n=n, d=d, value=value)
+    return None, n, d, value
+
+
+def jaccard(out, left, right):
+    name = "stability.fact_jaccard"
+    reason, n, d, value = pair_detail(out, left, right)
+    if reason == "empty_union":
+        return out.finish(name, "not_applicable", n=0, d=0, eligible=0, unknown=0,
+                          reasons=[reason])
+    if reason:
+        return out.finish(name, "unknown", reasons=[reason])
     return out.finish(name, "measured", value, n=n, d=d, eligible=1, unknown=0)
 
 
