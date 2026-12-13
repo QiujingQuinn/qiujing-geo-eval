@@ -40,3 +40,5 @@ runs/
 !/src/geo_eval/planner/*.py
 !/src/geo_eval/storage/
 !/src/geo_eval/storage/*.py
+!/src/geo_eval/metrics/
+!/src/geo_eval/metrics/*.py

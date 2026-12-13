@@ -260,8 +260,57 @@ judgments as explained unknowns after review. Use pending items for unfinished
 work and `inaccessible` for confirmed irretrievable incomplete inventories.
 Validation rebuilds from originals and patches. Retain independent manifests
 to detect coordinated replacement of all local records. Historical anchors
-remain retrospective. No automatic labeling, URL retrieval, evaluation,
-risk scoring, report reproduction or privacy deletion is provided.
+remain retrospective. There is no automatic labeling, URL retrieval, report
+reproduction or privacy deletion.
+
+## In-memory measures
+
+The internal function `geo_eval.scoring.score(payloads, expected_plan, expected_manifest)`
+takes verified snapshot bytes keyed by relative path, excluding the manifest,
+and two independently retained SHA-256 digests for the plan and manifest.
+It checks the inventory and replays the frozen history. It returns anchor
+status, group records (metrics, contributions and issues) and gate decisions.
+The first attempt supplies each Run. Retries only increase the event count.
+
+GEO-02 mention rate includes zero results and refusals with human labels.
+A missing label in a fixed population permits logical bounds and a separate
+known-only rate. Uncertain eligibility prevents overall bounds. Factual
+accuracy and citation support condition on decidable instances and edges.
+Evidence coverage and claim recall count confirmed hits. Joint support can
+cover a fact once without upgrading any edge. A displayed source alone
+establishes neither truth nor causal use. Query coverage weights each demand
+once. Governance uses a separate snapshot. Outdated answers count once per
+eligible Run. Legacy v1 conditional mention rate remains separate.
+
+A critical severe error can fail a rule regardless of visibility. Mixed
+rules use their own samples. An exact threshold cannot pass on a confirmed
+proportion alone. Ratios use exact inputs and round once to 12 decimal
+places, ties to even.
+
+Under D31 the plan keeps its original decimal strings. For weighted
+visibility and query coverage, an exact contribution, weight or sum
+outside D30 leaves only the affected numeric field null. Its record
+carries `outside_d30`. A true zero stays zero. Unknown labels and
+uncertain eligibility retain their own reasons. A computable ratio
+keeps its status and the gate uses its rounded machine value.
+
+Preserve the frozen data and independent digests. The scorer checks
+exact contributions before output. It recovers the weights from the
+verified plan, selected decisions, object IDs and group membership,
+then checks the sums, bounds, conditional rates and machine values.
+A null field alone cannot recover a weight. Future report generation
+and reproduction must repeat these checks.
+
+A pair with two empty fact sets is excluded with `empty_union` and
+null contribution fields. Its similarity is unavailable and the pair
+does not enter an average. A single empty set against a nonempty set
+has similarity zero.
+
+The stability functions in `geo_eval.metrics.stability` take a selected
+repeat sample, a pair, or comparable windows with exact rates. Dispersion
+is a population description. Window SD uses the sample denominator.
+Scheduling, intervals and report files are pending. The CLI has no
+`evaluate` or `reproduce` command. There is no combined GEO score.
 
 ### Consistent fact keys
 
