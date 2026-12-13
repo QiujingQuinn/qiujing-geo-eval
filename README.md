@@ -4,7 +4,8 @@
 
 The candidate distribution name is `qiujing-geo-eval`. The local `geo_eval`
 package checks one UTF-8 JSON input against a built-in GEO Eval definition.
-The CLI creates and checks local plans and imports observations into drafts.
+The CLI checks local plans, imports drafts, migrates historical records
+and exchanges private Claim Matrix candidates.
 
 ## Run from the source root
 
@@ -118,8 +119,8 @@ and version mappings under `provenance/`, UTF-8 originals under `raw/` and
 `manifest.sha256`. Validation replays the originals and compares the draft.
 The required annotation version starts at 1.0.0 with empty annotation arrays.
 Review of facts, sources, citation support, demand and governance remains open.
-Source IDs and versions must be null. Migration, annotation, freezing and
-evaluation are unavailable. Unsupported historical assets block import.
+Prospective imports require null source IDs and versions. Historical
+assets use the separate workflow below.
 
 `validate` checks a plan or import draft, references, time windows, originals,
 manifest and optional independent lowercase hex digest. Without an external
@@ -140,6 +141,63 @@ The filesystem tests require a pre-existing private sibling directory
 `04-M2-Test-Workspace` and create isolated synthetic cases there. They
 leave cases for review. Link creation requires existing permissions.
 A blocked or skipped test supplies no evidence of link rejection.
+
+## Historical drafts and private candidates
+
+Reuse the PowerShell variables above in a separate private workspace.
+Use authorized inputs and keep independent plan digests outside the bundles.
+Replace the sample author, reason and time with the actual review record.
+
+```powershell
+$old = Read-Host 'Independent v1 plan SHA-256'
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json migrate-v1 --input inbox/v1 --out historical --expected-v1-plan-sha256 $old --data-version 1.0.0
+$parent = Read-Host 'Independent current v2 plan SHA-256'
+$next = Read-Host 'Independent revised v2 plan SHA-256'
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json revise-migrated-plan --bundle historical --spec inbox/revised.json --out revised --data-version 1.1.0 --expected-plan-sha256 $parent --expected-new-plan-sha256 $next --author Reviewer --reason 'Market confirmed in the original protocol' --recorded-at 2026-12-13T10:00:00+08:00
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle revised --expected-plan-sha256 $next
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json claim-matrix-import --input inbox/cm.json --mapping inbox/mapping.json --out candidates
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle candidates
+```
+
+Supply the complete GEO-16 v1 directory with its pinned schema, sorted LF
+manifest, original protocol, reference files, expected summary and raw files.
+The adapter checks structure, relations, plan and recomputed diagnostics.
+It reads input code as inert bytes. The published fixture also requires
+its known manifest digest. Keep all original assets private under their
+own terms. The draft preserves run IDs, timestamps, bytes and at most one
+first Attempt per Run. Original annotations and links stay in provenance.
+An entity ID can be a name placeholder. The retrospective working policy
+uses 1.0.0 rules, weights 0/0.5/1 and unknown independence and timeout.
+No new risk or demand rule is inferred.
+
+Only a replayable historical draft can be revised. Provide a complete Plan,
+a higher data version and the two independently recorded v2 digests. Cite
+the original evidence or manual verification in the reason. Corrections
+cover provisional entity details, missing scope, source version mappings,
+unknown environment fields and related reasons. For a new Gold provenance
+reference, add `--assets inbox/support` with the referenced UTF-8 file
+under `inbox/support/provenance/`. Never change existing keys, measured
+records, sample, denominator eligibility, window or policy. Validation
+reconstructs the original migration and each revision with its parent
+manifest, prior plan bytes and sorted JSON Pointers. A matching digest
+covers the current plan. Historical timing and source authenticity still
+require external records. Ordinary import excludes historical drafts.
+Later annotation states, freezing and evaluation remain unavailable.
+
+Claim Matrix 0.1.0 needs a six-table JSON snapshot (schema version 1)
+and a ClaimMatrixMapping. Use its exact byte digest, scope, license,
+evidence kind, entity bindings and local midnight offsets for both ends
+of each half-open interval. Document the time zone and DST basis yourself.
+Leave boundaries empty when uncertain. Limits include 4 MiB per snapshot,
+5,000 rows per array, 10,000 characters per string and portable 53-bit
+integer values. D30 also applies. Missing entity bindings suppress Gold.
+Unconfirmed dates or access remain pending. An unavailable source stays
+unavailable. The private output contains `sidecar.json`, original
+`provenance/cm-input.json` and `provenance/cm-mapping.json`, and
+`manifest.sha256`. Actual material stays restricted. Governance declarations
+establish neither facts nor AI citations, joint support or review completion.
+Validation replays this exchange without a plan digest, for diagnostics only.
+No candidate is added to a Plan or Dataset.
 
 ## Scope
 

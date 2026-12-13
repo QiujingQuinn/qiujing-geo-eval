@@ -7,6 +7,13 @@ import sys
 from . import __version__
 from .validation.diagnostics import Failure, report
 
+TRANSFERS = {
+    "migrate-v1": ("input out data-version", "expected-v1-plan-sha256"),
+    "revise-migrated-plan": ("bundle spec out data-version author reason recorded-at",
+                             "expected-plan-sha256 expected-new-plan-sha256 assets"),
+    "claim-matrix-import": ("input mapping out", ""),
+}
+
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
@@ -22,7 +29,7 @@ class Once(argparse.Action):
 
 def _parser():
     parser = Parser(prog="geo-eval", allow_abbrev=False,
-                    description="GEO Eval (unreleased). Local plans and draft imports. "
+                    description="GEO Eval (unreleased). Plans, drafts and private exchanges. "
                                 "See README for commands and workspace requirements.")
     parser.add_argument("--version", action="version",
                         version=f"%(prog)s {__version__} (unreleased)")
@@ -43,6 +50,12 @@ def _parser():
     validate.add_argument("--bundle", required=True, action=Once)
     validate.add_argument("--expected-plan-sha256", action=Once)
     validate.add_argument("--require-frozen", action="store_true")
+    for op, (required, optional) in TRANSFERS.items():
+        command = commands.add_parser(op, allow_abbrev=False)
+        for name in required.split():
+            command.add_argument("--" + name, required=True, action=Once)
+        for name in optional.split():
+            command.add_argument("--" + name, action=Once)
     return parser
 
 
@@ -60,7 +73,18 @@ def _execute(args):
     if op == "import":
         outcome = operations.import_runs(ws, **values)
         return "matched", outcome, "Draft import checked. Manual review remains pending."
+    if op in TRANSFERS:
+        from . import transfers
+
+        outcome = getattr(transfers, op.replace("-", "_"))(ws, **values)
+        if op == "claim-matrix-import":
+            return "not_checked", outcome, "Private candidates only. Review before use."
+        return "historical_migration", outcome, "Historical draft only. No prospective freeze."
     anchor, kind = operations.inspect_bundle(ws, **values)
+    if kind == "sidecar":
+        return anchor, kind, "Private candidates replayed. No independent plan anchor."
+    if kind == "historical_draft":
+        return anchor, kind, "Historical replay only. Original timing and origin unproven."
     if kind == "draft":
         return anchor, kind, "Draft only. Manual review remains pending."
     return anchor, kind, "Plan snapshot only."
@@ -69,7 +93,7 @@ def _execute(args):
 def main():
     argv = sys.argv[1:]
     machine = "--json" in argv
-    op = next((arg for arg in argv if arg in ("plan", "validate", "import")), "cli")
+    op = next((arg for arg in argv if arg in ("plan", "validate", "import", *TRANSFERS)), "cli")
     anchor = "not_checked"
     try:
         if (any(arg in {"-h", "--help", "--version"} for arg in argv)
@@ -80,7 +104,11 @@ def main():
         anchor, code, message = _execute(args)
         output = report([]).as_dict()
         output["status"] = "diagnostic_only" if anchor == "unanchored" else "ok"
-        kind = "Dataset" if op == "import" or code == "draft" else "Plan"
+        kind = "Plan"
+        if op in ("import", "migrate-v1", "revise-migrated-plan") or code in ("draft", "historical_draft"):
+            kind = "Dataset"
+        if op == "claim-matrix-import" or code == "sidecar":
+            kind = "ClaimMatrixSidecar"
         output["diagnostics"].append(dict(code=code, severity="info", object_type=kind,
                                           object_id=None, field=None, input_location=None,
                                           message=message))

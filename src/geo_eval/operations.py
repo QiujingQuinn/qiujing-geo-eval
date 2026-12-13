@@ -173,10 +173,21 @@ def import_runs(ws, plan, input, format, out, data_version, expected_plan_sha256
 
 
 def inspect_bundle(ws, bundle, expected_plan_sha256=None, require_frozen=False):
+    from .transfers import exchange, historical
+
     path = ws.name(bundle)
     if require_frozen and expected_plan_sha256 is None:
         raise Failure("anchor_missing")
-    if ws.exists(path + "/dataset.json") and not ws.exists(path + "/plan-sha256.txt"):
+    if ws.exists(path + "/sidecar.json"):
+        if expected_plan_sha256 is not None:
+            raise Failure("invalid_argument")
+        exchange(Batch(ws), path)
+        return "unanchored", "sidecar"
+    if (ws.exists(path + "/provenance") and
+            ws.exists(path + "/provenance/migration.json")):
+        _, status = historical(Batch(ws), path, expected_plan_sha256)
+        kind = "historical_draft"
+    elif ws.exists(path + "/dataset.json") and not ws.exists(path + "/plan-sha256.txt"):
         _, _, status = _draft(Batch(ws), path, expected_plan_sha256)
         kind = "draft"
     else:
