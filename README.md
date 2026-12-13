@@ -4,7 +4,7 @@
 
 The candidate distribution name is `qiujing-geo-eval`. The local `geo_eval`
 package checks one UTF-8 JSON input against a built-in GEO Eval definition.
-The CLI can create and check local plan snapshots.
+The CLI creates and checks local plans and imports observations into drafts.
 
 ## Run from the source root
 
@@ -69,11 +69,62 @@ Timestamps compare in UTC. File and canonical output limits are 32 MiB
 each, with 100 MiB per batch. Retain a separately secured digest and time
 record before collection. Never use a value from the bundle as proof.
 
-`validate` checks this snapshot layout, static references, time windows,
-baseline scope, originals, manifest and optional independent lowercase hex
-digest. Without an external digest the result is `diagnostic_only` and
-`unanchored`. A match covers the plan only. Observation times, channels,
-evidence, history, datasets and freeze status remain unverified.
+## Import and check a draft
+
+Continue with the same PowerShell variables. Supply a complete plan directory,
+an independent digest and a new output path. Use one private workspace per
+study. The examples import a first batch and then append a CSV batch.
+
+```powershell
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input runs.jsonl --format jsonl --out draft1 --data-version 1.0.0 --expected-plan-sha256 $expected --dry-run
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input runs.jsonl --format jsonl --out draft1 --data-version 1.0.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input more.csv --format csv --citations refs.csv --parent draft1 --out draft2 --data-version 1.0.1 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle draft2 --expected-plan-sha256 $expected
+```
+
+* CSV uses the exact property sequence of `RunInput` and optionally a separate
+  `Citation` CSV. The Query quoting and BOM rules apply. Empty cells mean null
+  only where allowed. Use canonical decimal integers, JSON objects for
+  `uncertainty_reasons` and the exact enumerated strings for capture flags.
+* JSONL requires one complete UTF-8 `RunEnvelope` with a citations array per
+  line. No BOM, blank lines or separate citations file. Each line excluding
+  LF is limited to 2 MiB. The last LF is optional.
+* Supply `raw_text`, a path like `inbox/ink.txt` relative to the input file's
+  directory, or both with identical UTF-8 bytes. The filename stem permits
+  ASCII letters, digits, underscores and hyphens. Keep original line endings.
+  Explain nulls, unknown states, uncertain displays and incomplete captures.
+* Use one run ID per slot. Number attempts explicitly from 1 without gaps
+  or repeated numbers in a batch. The first timestamp must fall in the
+  condition window, including its start and excluding its end. Later attempts
+  need a retry reason and nondecreasing time. They never replace the first.
+  Only first `success`, `zero_result` and `refusal` answers have native
+  citations. Include that first row in the same batch. All three need text.
+  Every status except success needs a reason. Keep `timeout`, `error` and
+  `inaccessible` as failures. Document `not_run` without an attempt, time or
+  text. Omitted slots remain pending. Empty citations leave display review open.
+
+Start at 1.0.0. Append to a verified draft with the same plan and an explicitly
+higher X.Y.Z version. Identical parent records are reused. Conflicts reject
+the batch. A new version retains original inputs even on record replay.
+The workspace is checked for study/version markers, excluding reserved
+directories. An existing target requires verified, byte-identical payloads
+for `no_op`. Dry runs check without locking, staging or publishing. Recheck
+permissions and concurrency at actual import. The limit is 10,000 attempts,
+32 MiB per file, 100 MiB across inputs including plan, parent and raw assets,
+and independently 100 MiB for the output with manifest.
+
+Drafts contain canonical `plan.json`, `dataset.json`, original batch files
+and version mappings under `provenance/`, UTF-8 originals under `raw/` and
+`manifest.sha256`. Validation replays the originals and compares the draft.
+The required annotation version starts at 1.0.0 with empty annotation arrays.
+Review of facts, sources, citation support, demand and governance remains open.
+Source IDs and versions must be null. Migration, annotation, freezing and
+evaluation are unavailable. Unsupported historical assets block import.
+
+`validate` checks a plan or import draft, references, time windows, originals,
+manifest and optional independent lowercase hex digest. Without an external
+digest the result is `diagnostic_only` and `unanchored`. A digest match covers
+only the plan. Channel applicability and evidence require separate review.
 `--require-frozen` always fails. No truth or provenance is certified.
 
 Global `--json` emits one DiagnosticReport and LF. Exit codes are 0 for

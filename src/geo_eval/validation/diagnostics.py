@@ -7,9 +7,9 @@ VERSION = "2.0.0"
 LIMIT = 1000
 ERRORS = {
     "internal_error": (1, "Unexpected internal error."),
-    "invalid_csv": (2, "Invalid query CSV."),
+    "invalid_csv": (2, "Invalid CSV input."),
     "duplicate_key": (3, "Duplicate record or combination."),
-    "dangling_ref": (3, "Referenced plan record is missing."),
+    "dangling_ref": (3, "Referenced record is missing."),
     "invalid_state": (3, "Invalid state or time window."),
     "invalid_scope": (3, "Inconsistent scope, applicability or reason."),
     "invalid_gold": (3, "Invalid baseline or validity period."),

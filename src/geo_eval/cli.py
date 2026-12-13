@@ -22,7 +22,7 @@ class Once(argparse.Action):
 
 def _parser():
     parser = Parser(prog="geo-eval", allow_abbrev=False,
-                    description="GEO Eval (unreleased). Create or check local plans. "
+                    description="GEO Eval (unreleased). Local plans and draft imports. "
                                 "See README for commands and workspace requirements.")
     parser.add_argument("--version", action="version",
                         version=f"%(prog)s {__version__} (unreleased)")
@@ -33,6 +33,12 @@ def _parser():
     plan.add_argument("--spec", required=True, action=Once)
     plan.add_argument("--out", required=True, action=Once)
     plan.add_argument("--queries", action=Once)
+    ingest = commands.add_parser("import", allow_abbrev=False)
+    for name in ("plan", "input", "format", "out", "data-version"):
+        ingest.add_argument("--" + name, required=True, action=Once)
+    for name in ("expected-plan-sha256", "parent", "citations"):
+        ingest.add_argument("--" + name, action=Once)
+    ingest.add_argument("--dry-run", action="store_true")
     validate = commands.add_parser("validate", allow_abbrev=False)
     validate.add_argument("--bundle", required=True, action=Once)
     validate.add_argument("--expected-plan-sha256", action=Once)
@@ -51,14 +57,19 @@ def _execute(args):
     if op == "plan":
         outcome = operations.plan(ws, **values)
         return "unanchored", outcome, "Plan candidate only. Preserve a separate digest."
-    anchor = operations.validate(ws, **values)
-    return anchor, "plan_only", "Plan snapshot only. Dataset and freeze checks unavailable."
+    if op == "import":
+        outcome = operations.import_runs(ws, **values)
+        return "matched", outcome, "Draft import checked. Manual review remains pending."
+    anchor, kind = operations.inspect_bundle(ws, **values)
+    if kind == "draft":
+        return anchor, kind, "Draft only. Manual review remains pending."
+    return anchor, kind, "Plan snapshot only."
 
 
 def main():
     argv = sys.argv[1:]
     machine = "--json" in argv
-    op = next((arg for arg in argv if arg in ("plan", "validate")), "cli")
+    op = next((arg for arg in argv if arg in ("plan", "validate", "import")), "cli")
     anchor = "not_checked"
     try:
         if (any(arg in {"-h", "--help", "--version"} for arg in argv)
@@ -69,7 +80,8 @@ def main():
         anchor, code, message = _execute(args)
         output = report([]).as_dict()
         output["status"] = "diagnostic_only" if anchor == "unanchored" else "ok"
-        output["diagnostics"].append(dict(code=code, severity="info", object_type="Plan",
+        kind = "Dataset" if op == "import" or code == "draft" else "Plan"
+        output["diagnostics"].append(dict(code=code, severity="info", object_type=kind,
                                           object_id=None, field=None, input_location=None,
                                           message=message))
     except (Exception, KeyboardInterrupt) as err:

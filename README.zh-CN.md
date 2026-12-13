@@ -2,7 +2,7 @@
 
 [English](README.md) · 秋鲸 Quinn · 拟 v0.1.0 · 尚未发布
 
-候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划快照。
+候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划，导入观测并核验草稿。
 
 ## 从源码根目录运行
 
@@ -37,7 +37,27 @@ $expected = Read-Host 'Independent SHA-256'
 
 输出包括规范 `plan.json`、候选 `plan-sha256.txt`、原件 `provenance/spec.json`、可选原件 `provenance/queries.csv` 和按各文件原始字节生成的 `manifest.sha256`。规范化排序对象键、记录身份和唯一集合，保留其他数组顺序与字符串原文，输出紧凑 ASCII 转义 JSON，末尾无换行。日期按 UTC 比较。单文件及规范输出各限 32 MiB，整批 100 MiB。采集前独立保管摘要和时间记录，不能用包内值自证。
 
-`validate` 核对上述快照布局、静态引用、窗口、基准范围、原件、清单及可选的外部小写十六进制摘要。未给外部摘要时为 `diagnostic_only` 和 `unanchored`。匹配仅涵盖计划。观测时点、渠道、证据、历史、完整数据集和冻结状态尚未核验。`--require-frozen` 始终拒绝。不能据此证明事实或来源。
+## 导入和检查草稿
+
+沿用上面的 PowerShell 变量。请指定完整计划目录、独立摘要和新的输出路径。每项研究使用独立私人工作区。以下示例先导入首批记录，再追加一批 CSV。
+
+```powershell
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input runs.jsonl --format jsonl --out draft1 --data-version 1.0.0 --expected-plan-sha256 $expected --dry-run
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input runs.jsonl --format jsonl --out draft1 --data-version 1.0.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json import --plan plan-v1 --input more.csv --format csv --citations refs.csv --parent draft1 --out draft2 --data-version 1.0.1 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle draft2 --expected-plan-sha256 $expected
+```
+
+* CSV 严格按 `RunInput` 属性顺序，另可提供按 `Citation` 属性顺序的独立 CSV。引号和 BOM 同 Query。仅可空字段允许以空单元格表示 null。整数写规范十进制，`uncertainty_reasons` 填 JSON 对象，采集状态填契约枚举原值。
+* JSONL 为 UTF-8，每行一份包含 citations 数组的完整 `RunEnvelope`，禁止 BOM、空行及独立引用文件。每行不含 LF 最多 2 MiB，末行可省 LF。
+* 原文可填 `raw_text` 或相对于输入文件所在目录的 `inbox/ink.txt`，两者同时提供须 UTF-8 字节一致。文件主名仅允许 ASCII 字母、数字、下划线和连字符。保留原换行。须说明 null、未知状态、展示不确定及采集不完整的理由。
+* 每槽固定一个 run ID。尝试从 1 显式连续编号，同批不得重复。首次时间须在条件窗口内，含起点、不含终点。重试须有理由，时间不倒序，不能替换首次。仅首次 `success`、`zero_result` 和 `refusal` 可附原生引用，须在同批带上首次记录。三者均须有原文。除 success 外各状态须给原因。`timeout`、`error`、`inaccessible` 保留为失败。`not_run` 须有未执行依据，无尝试、时间或原文。缺行槽位保持待决，空引用仍待核验展示情况。
+
+首版用 1.0.0。追加时须指定已核验、计划相同的父草稿和更高的 X.Y.Z 版本。复用相同父记录，冲突时拒绝整批。新版本即使重放记录也保留本批原件。程序在工作区内检查研究和版本标记，排除保留目录。既有目标须独立核验通过且全部载荷逐字节相同才返回 `no_op`。预检不加锁、不暂存、不提交，正式导入仍须核查权限和并发情况。Attempt 至多 10,000 个，单文件 32 MiB，含计划、父包及原文的输入总量 100 MiB，含清单的输出另限 100 MiB。
+
+草稿含规范 `plan.json`、`dataset.json`、`provenance/` 下的批次原件和版本映射、`raw/` 下的 UTF-8 原文及 `manifest.sha256`。验证时重放原件并比对草稿。必填标注版本从 1.0.0 开始，标注数组为空。事实、来源、引用支持、需求和治理仍待复核。来源证据 ID 与版本须为 null。尚不支持迁移、标注、冻结或评价，遇不支持的历史资产拒绝导入。
+
+`validate` 核对计划包或导入草稿、引用关系、窗口、原件、清单及可选的独立小写十六进制摘要。未给外部摘要时为 `diagnostic_only` 和 `unanchored`。摘要匹配仅涵盖计划。渠道适用性和证据仍须单独核验。`--require-frozen` 始终拒绝。不能据此证明事实或来源。
 
 全局 `--json` 输出一份 DiagnosticReport 加 LF。退出码 0 表示成功、相同重放或仅诊断，1 为内部错误，2 为参数或解析错误，3 为契约、冲突或不支持的数据集检查，4 为完整性或不安全路径，5 为 IO、锁或资源限制。省略该选项时输出人读摘要。修订须用新目标。保留中断暂存和遗留锁待人工检查，恢复前核对已提交版本清单与独立摘要。重命名不能保证断电持久性或抵御恶意共同写入。
 
