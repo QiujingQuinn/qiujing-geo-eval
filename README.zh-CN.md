@@ -2,7 +2,7 @@
 
 [English](README.md) · 秋鲸 Quinn · 拟 v0.1.0 · 尚未发布
 
-候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录及交换私人 Claim Matrix 候选。
+候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录、交换私人 Claim Matrix 候选、记录人工裁决及冻结数据。
 
 ## 从源码根目录运行
 
@@ -57,7 +57,7 @@ $expected = Read-Host 'Independent SHA-256'
 
 草稿含规范 `plan.json`、`dataset.json`、`provenance/` 下的批次原件和版本映射、`raw/` 下的 UTF-8 原文及 `manifest.sha256`。验证时重放原件并比对草稿。必填标注版本从 1.0.0 开始，标注数组为空。事实、来源、引用支持、需求和治理仍待复核。前瞻导入的来源证据 ID 与版本须为 null。历史资产使用下方独立流程。
 
-`validate` 核对计划包或导入草稿、引用关系、窗口、原件、清单及可选的独立小写十六进制摘要。未给外部摘要时为 `diagnostic_only` 和 `unanchored`。摘要匹配仅涵盖计划。渠道适用性和证据仍须单独核验。`--require-frozen` 始终拒绝。不能据此证明事实或来源。
+`validate` 核对计划包或导入草稿、引用关系、窗口、原件、清单及可选的独立小写十六进制摘要。未给外部摘要时为 `diagnostic_only` 和 `unanchored`。摘要匹配仅涵盖计划。渠道适用性和证据仍须单独核验。`--require-frozen` 要求独立摘要及完整重放通过的冻结包。不能据此证明事实或来源。
 
 全局 `--json` 输出一份 DiagnosticReport 加 LF。退出码 0 表示成功、相同重放或仅诊断，1 为内部错误，2 为参数或解析错误，3 为契约、冲突或不支持的数据集检查，4 为完整性或不安全路径，5 为 IO、锁或资源限制。省略该选项时输出人读摘要。修订须用新目标。保留中断暂存和遗留锁待人工检查，恢复前核对已提交版本清单与独立摘要。重命名不能保证断电持久性或抵御恶意共同写入。
 
@@ -80,9 +80,34 @@ $next = Read-Host 'Independent revised v2 plan SHA-256'
 
 提供完整 GEO-16 v1 目录，包括固定 Schema、按路径排序且以 LF 换行的清单、原协议、参考文件、预期摘要文件及原文。程序核对结构、关系、计划和重算诊断，仅读取输入代码字节，不执行。已发表夹具还须匹配已知清单摘要。原资产依各自权利条款私人保存。草稿保留 Run 身份、时间和原文，每个 Run 最多映射一次首次 Attempt。原标注和证据边留存于 provenance。实体 ID 可以是名称占位。回顾性工作政策采用 1.0.0 规则和 0/0.5/1 权重，独立性与等待时限未知，不推断需求或风险规则。
 
-仅可修订能重放的历史草稿。提交完整 Plan、更高数据版本及独立留存的新旧 v2 摘要。理由须指明原始依据或人工核验记录。补正范围包括待定实体信息、缺失限定、来源版本映射、未知环境字段及相应理由。新增 Gold 来源引用时加 `--assets inbox/support`，把所引 UTF-8 文件放在 `inbox/support/provenance/` 下。不得改动既有键、观测、样本、分母适用性、窗口或政策。验证会重建迁移和每次修订，核对父清单、上一版计划字节及排序后的 JSON Pointer。独立摘要匹配仅覆盖当前计划，历史先后与来源真实性仍须外证。普通导入拒绝历史草稿。后续标注状态、冻结和评价尚不支持。
+仅可修订能重放的历史草稿。提交完整 Plan、更高数据版本及独立留存的新旧 v2 摘要。理由须指明原始依据或人工核验记录。补正范围包括待定实体信息、缺失限定、来源版本映射、未知环境字段及相应理由。新增 Gold 来源引用时加 `--assets inbox/support`，把所引 UTF-8 文件放在 `inbox/support/provenance/` 下。不得改动既有键、观测、样本、分母适用性、窗口或政策。验证会重建迁移和每次修订，核对父清单、上一版计划字节及排序后的 JSON Pointer。独立摘要匹配仅覆盖当前计划，历史先后与来源真实性仍须外证。普通导入拒绝历史草稿。历史计划修订须在首次标注导入前完成。
 
 Claim Matrix 0.1.0 需要六表 JSON 快照（schema_version 为 1）和 ClaimMatrixMapping。提供原件字节摘要、权限、许可、证据性质、实体绑定和左闭右开区间两端带偏移的本地零点。时区与夏令时依据由操作者确认，不确定时日界留空。快照至多 4 MiB，每数组至多 5,000 行，每字符串至多 10,000 字符，整数值遵守可移植 53 位范围，同时执行 D30。缺实体映射不生成 Gold，未确认日界或访问情况保留待决，明确不可用的来源仍为不可用。私人输出包含 `sidecar.json`、原件 `provenance/cm-input.json` 和 `provenance/cm-mapping.json`，以及 `manifest.sha256`。真实资料限制披露。治理声明不证明事实正确、AI 展示引用、联合支持或完成复核。验证只作交换重放诊断，不接受计划摘要。候选不会自动写入 Plan 或 Dataset。
+
+## 人工复核与冻结
+
+请先完成观测导入或历史计划修订，使用独立保管的当前计划摘要。导出后暂停，将副本放到 `inbox/review.json` 手工编辑。全部复核完成后才运行冻结。
+
+```powershell
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json annotation-export --bundle draft2 --out template --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json annotation-import --bundle draft2 --input inbox/review.json --assets inbox/assets --out annotated --data-version 1.1.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json freeze --bundle annotated --out frozen --data-version 1.2.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle frozen --require-frozen --expected-plan-sha256 $expected
+```
+
+1. 导出包含 `annotation-patch.json`、`locations.json` 与 `manifest.sha256`。按相对路径只读查阅输入包原文，保留 UTF-8、CRLF 及组合字符。位置按 Unicode 码点从零计，区间左闭右开。默认不复制完整回答。已有引文、裁决和来源元数据仍可能敏感。
+2. 用实际作者别名、时间及理由替换模板的 `REPLACE-ME`、0001 年时间和模板理由。保留父清单摘要及规则版本。全局标注版本从 1.0.0 起递增，统一更新所有标注与需求裁决版本，包括沿用记录。提交全部数组，说明所有未知、空值、不可取得的清单和不适用标签。治理快照采用 `governance_as_of`。移除过期理由。移除待办代表作者在此 Patch 确认处理，请记录依据，包括历史缺项的核验情况。
+3. 对首次尝试的成功、拒答和零结果逐条复核。负面推荐仍可提及目标。同一回答中等义事实合并并保留全部片段。核对 Gold 有效期、市场、实体和版本。有限定渠道时，确定性匹配要求 Query 的 constraints 与渠道精确相同。判定正确时按适用 Gold 统一值、单位与限定条件。无 Gold 时须另有合法独立依据。分别记录单边部分支持与人工联合判断，说明限定条件和冲突。不能凭引用推断事实正确。
+4. 新文件只通过 `--assets` 提供，全部资产已留存时可省略。按引用放入 UTF-8 的 `raw/*.txt` 与 `provenance/*`，包括 Gold 依据。新增资产使用新路径，旧路径复用要求字节相同。保留来源版本、许可和披露限制。展示字段不改，只补录实际观察的最终网址。迟补引用还要求所选原文含展示网址，并提供采集记录 `provenance/display-<citation_id 的 UTF-8 SHA256>.json`，恰含 `citation_id, run_id, displayed_url, displayed_locator, position, display_status, raw_sha256, selected_attempt_id`。采集依据、权利与语义仍须人工核实。
+5. 每个移除的裁决均须在 `withdrawals` 指明类型、ID 和理由。显式修订或撤回依赖项。终止 ID 不复用，仅固定需求键允许新裁决续接。撤回保留历史。`provenance/` 下的 `import-<hash>` 按研究和数据版本关联操作记录、父数据集与清单、适用的原始 Patch、已处理待办及资产摘要。`view-<hash>` 关联研究和标注版本，`event-<hash>.json` 保存各次完整裁决或撤回。请保留这些私人命名空间。历史文件计入每份快照的文件与批次上限。
+
+冻结从合法草稿生成新版本，要求每槽一条 Run、选定人工视图、适用覆盖及总体裁决齐备、历史可重放、无待办。核验后仍无法判断的项目保留有理由的 unknown。尚未完成的工作列入待办，确认无法补齐的残缺清单用 `inaccessible` 说明。验证从原件和 Patch 重建。请在包外独立保管清单，以识别本地全套记录被协同替换。历史锚点仍属回顾性。未提供自动标注、网址访问、评价、风险计算、报告复算或隐私删除。
+
+### 事实身份一致性
+
+在整个当前视图中一致使用人工指定的 `semantic_key`。同一键下已明确的实体及版本、属性、带类型的值、单位和限定不能冲突。D30 将 701 与 701.0 视为等值，区分文本、布尔和数字。在同一核心问题、问题 ID 与版本、条件和窗口内，若结构化身份明确相同，且同一 Gold 快照经确认对两条事实均适用，则在其有效期内须用同一键，即使观测时点不同。两条事实均未关联 Gold 时，仅在同一 UTC 时点要求同键。原文表达、片段、来源、引用支持或正确性裁决不同，不改变事实身份。
+
+不同组、不同 Gold 快照或 Gold 适用性未明确时，不强求共用一键。实体未明确或单位未知时同样保留人工判断。明确不适用的单位表示已知无单位。请人工核对自然语言等价性并统一结构化字段，尚未完成的工作保留待办。`semantic_key` 冲突返回 `conflict`，退出码 3。请基于合法父版修订输入。替换已有身份须显式撤回旧 ID、创建新 ID 并复核依赖，保留原始记录。
 
 ## 能力边界
 

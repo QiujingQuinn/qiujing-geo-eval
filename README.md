@@ -5,7 +5,7 @@
 The candidate distribution name is `qiujing-geo-eval`. The local `geo_eval`
 package checks one UTF-8 JSON input against a built-in GEO Eval definition.
 The CLI checks local plans, imports drafts, migrates historical records
-and exchanges private Claim Matrix candidates.
+and exchanges private Claim Matrix candidates. It supports human review and freeze.
 
 ## Run from the source root
 
@@ -126,7 +126,7 @@ assets use the separate workflow below.
 manifest and optional independent lowercase hex digest. Without an external
 digest the result is `diagnostic_only` and `unanchored`. A digest match covers
 only the plan. Channel applicability and evidence require separate review.
-`--require-frozen` always fails. No truth or provenance is certified.
+`--require-frozen` requires an anchored, fully replayed frozen dataset. No truth or provenance is certified.
 
 Global `--json` emits one DiagnosticReport and LF. Exit codes are 0 for
 success, identical replay or diagnostics, 1 for internal errors, 2 for
@@ -182,7 +182,7 @@ reconstructs the original migration and each revision with its parent
 manifest, prior plan bytes and sorted JSON Pointers. A matching digest
 covers the current plan. Historical timing and source authenticity still
 require external records. Ordinary import excludes historical drafts.
-Later annotation states, freezing and evaluation remain unavailable.
+Finish historical revisions before importing the first annotation patch.
 
 Claim Matrix 0.1.0 needs a six-table JSON snapshot (schema version 1)
 and a ClaimMatrixMapping. Use its exact byte digest, scope, license,
@@ -198,6 +198,91 @@ unavailable. The private output contains `sidecar.json`, original
 establish neither facts nor AI citations, joint support or review completion.
 Validation replays this exchange without a plan digest, for diagnostics only.
 No candidate is added to a Plan or Dataset.
+
+## Human review and freeze
+
+Finish observation import or historical plan revisions before annotation.
+Use the independent digest of the current plan. Pause after export to edit
+a copy in `inbox/review.json`. Run freeze only after all reviews are complete.
+
+```powershell
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json annotation-export --bundle draft2 --out template --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json annotation-import --bundle draft2 --input inbox/review.json --assets inbox/assets --out annotated --data-version 1.1.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json freeze --bundle annotated --out frozen --data-version 1.2.0 --expected-plan-sha256 $expected
+.\.venv\Scripts\python.exe -IB -X utf8 -c $entry --workspace $root --json validate --bundle frozen --require-frozen --expected-plan-sha256 $expected
+```
+
+1. Export writes `annotation-patch.json`, `locations.json` and `manifest.sha256`.
+   Read originals in the input bundle via the relative paths. Keep UTF-8,
+   CRLF and combining marks intact. Use zero-based Unicode code points,
+   with the end excluded. Full answers are not copied by default. Existing
+   quotes, judgments and source metadata can still be sensitive.
+2. Replace all three template fields (`REPLACE-ME`, the year 0001 timestamp
+   and the template reason) with the actual author alias, time and rationale.
+   Retain the parent manifest digest and rubric. Increase the global
+   annotation version from 1.0.0 and update every annotation and assessment
+   version, including copies. Submit all arrays and explain all unknowns,
+   nulls, unavailable inventories and inapplicable labels. Use
+   `governance_as_of` for the review snapshot. Remove obsolete reasons.
+   Removing a pending item records a human resolution under this patch.
+   Document the basis, including review of any retained historical gaps.
+3. Review every success, refusal and zero result against the first attempt.
+   A negative recommendation may still mention the target. Merge equivalent
+   facts in one run and retain every span. Check Gold validity, market,
+   entity and version. For a definite scoped match use the exact channel
+   in Query constraints and normalize correct values, units and qualifiers
+   to the applicable Gold. Use a separate verified source for facts without
+   Gold. Record partial support separately from any joint judgment and
+   explain conditions and conflicts. Never infer truth from a citation.
+4. Supply new files only via `--assets`. Omit it if all assets are retained.
+   Provide UTF-8 `raw/*.txt` and `provenance/*` files, including referenced
+   Gold records. Use new paths for new assets and identical bytes for reuse.
+   Keep source versions, license and disclosure limits. Retain displayed
+   fields and record only observed final URLs. A late citation also requires
+   the displayed URL in the selected raw text and a capture record named
+   `provenance/display-<sha256 of UTF-8 citation_id>.json` with exactly
+   `citation_id, run_id, displayed_url, displayed_locator, position, display_status, raw_sha256, selected_attempt_id`.
+   Capture evidence, access rights and semantic decisions require manual verification.
+5. Use `withdrawals` with type, ID and reason for each removed judgment.
+   Revise or withdraw dependent records explicitly. Retired IDs stay closed
+   except for a new decision on a fixed demand key. Withdrawal retains history.
+   Under `provenance/`, `import-<hash>` binds study and data version to the
+   transition, parent dataset and manifest, original patch when applicable,
+   resolved items and asset hashes. `view-<hash>` binds study and annotation
+   version. `event-<hash>.json` holds each full judgment or withdrawal.
+   Keep these namespaces private and reserved. Each snapshot includes prior
+   files and counts toward the same file and batch limits.
+
+Freeze creates a new version of a verified draft. It requires one Run per
+slot, the selected human view, all applicable coverage and population
+decisions, replayable history and no pending work. Keep genuinely unresolved
+judgments as explained unknowns after review. Use pending items for unfinished
+work and `inaccessible` for confirmed irretrievable incomplete inventories.
+Validation rebuilds from originals and patches. Retain independent manifests
+to detect coordinated replacement of all local records. Historical anchors
+remain retrospective. No automatic labeling, URL retrieval, evaluation,
+risk scoring, report reproduction or privacy deletion is provided.
+
+### Consistent fact keys
+
+Use one human-assigned `semantic_key` consistently across the current view.
+A key cannot mix conflicting known entities or versions, predicates, typed
+values, units or qualifiers. D30 treats 701 and 701.0 alike and keeps text,
+booleans and numbers distinct. Within the same core query, query ID and
+version, condition and window, identical structured facts linked to the
+same confirmed, applicable Gold snapshot must share a key throughout
+its validity period, even when observation times differ. If neither fact
+has a Gold link, the same-key requirement applies only at the same UTC
+instant. Different wording, spans, sources, support and accuracy decisions
+do not create a different identity.
+
+Different groups or Gold snapshots, or uncertain Gold applicability,
+do not force one shared key. Neither do unresolved entities or unknown units. An explicitly
+inapplicable unit is a known absence. Check natural-language equivalence
+and normalize structured fields manually. Keep unresolved work pending.
+A `conflict` on `semantic_key` exits 3. Correct the input against a valid
+parent. To replace an accepted identity, explicitly withdraw the old ID,
+create a new one and review its dependents. Preserve the original records.
 
 ## Scope
 
