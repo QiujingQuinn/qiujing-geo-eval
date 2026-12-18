@@ -1,12 +1,73 @@
 # GEO Eval
 
-[English](README.md) · 秋鲸 Quinn · 拟 v0.1.0 · 尚未发布
+[English](README.md) · 秋鲸 Quinn · v0.1.0 · 本地资格审核候选
 
-候选发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录、交换私人 Claim Matrix 候选、记录人工裁决、冻结数据、生成报告并复算。
+软件发行名为 `qiujing-geo-eval`。本地 `geo_eval` 包按内置 GEO Eval 对象定义校验一份 UTF-8 JSON。CLI 可创建和检查本地计划、导入观测、核验草稿、迁移历史记录、交换私人 Claim Matrix 候选、记录人工裁决、冻结数据、生成报告并复算。
+
+## 离线候选与支持边界
+
+GEO Eval 衡量可见性、事实准确性、引用支持、覆盖度、时效性和稳定性。[GEO-02](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/engineering-practice/02/geo-evaluation-framework.md) 提供度量框架，[MECH-03](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/retrieval-and-recommendation/01/ai-citations-and-recommendations.md) 区分提及、推荐、展示引用与实际影响，[GEO-16](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/engineering-practice/06/research-data-contract.md) 提供复算依据。迁移历史数据须在取得授权后从 QiujingQuinn/qiujing-research 的 dfe3a99169c61deabff53c551633fdbdc8b90039 取得 GEO/engineering-practice/06/repro 原件，核查 Git 对象、清单和独立 Plan 摘要。本工程不附历史夹具，缺原件无法完整复算历史研究。
+
+D34 依据 D33 将 0.1.0 的完整工作流限定为 Windows AMD64、CPython >=3.14.11,<3.15、本地固定 NTFS、非同步私人目录与单写者。范围内仅实测 3.14.11，后续补丁须复查。此前 M5 候选曾通过 3.13.17 安装和兼容性测试，3.13 不在当前发行和维护范围。请将源码、安装环境与数据分别存放，勿使用命令目录或源码树作工作区。共享盘、多写者和 macOS 不受支持。Linux 3.14 仅做安装、纯计算和工作区安全拒绝验证，候选 CI 待执行。
+
+### 安装与复算两条合成观测
+
+在候选工程根用 PowerShell 操作，准备[发行锁](locks/release.lock)对应的本地 wheel、平台锁对应的依赖及独立核验的 pip wheel。新环境、工作区和临时目录均须私人独占。示例全程离线。
+
+~~~powershell
+$python = Read-Host 'Full path to approved python.exe'
+$wheelhouse = Read-Host 'Reviewed local wheelhouse with application and five dependencies'
+$envDir = Read-Host 'New environment path outside the checkout and workspace'
+$root = Read-Host 'Existing empty private NTFS workspace'
+$abi = & $python -IB -c "import sys; print('cp%d%d' % sys.version_info[:2])"
+& $python -IB -m venv --without-pip $envDir
+if ($LASTEXITCODE) { throw 'venv' }
+$py = Join-Path $envDir 'Scripts/python.exe'
+$pipWheel = Read-Host 'Full path to pip-26.3-py3-none-any.whl'
+if ((Get-FileHash -LiteralPath $pipWheel).Hash -ne 'f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13') { throw 'pip digest' }
+$bootstrap = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+& $py -IB -X utf8 -c $bootstrap $pipWheel --isolated --disable-pip-version-check --no-cache-dir install --no-index --only-binary=:all: --require-hashes --find-links $wheelhouse -r "locks/win-$abi.lock" -r locks/release.lock
+if ($LASTEXITCODE) { throw 'install' }
+& $py -IB -X utf8 -c $bootstrap $pipWheel --isolated --disable-pip-version-check --no-cache-dir check
+if ($LASTEXITCODE) { throw 'pip check' }
+$cli = Join-Path $envDir 'Scripts/geo-eval.exe'
+Copy-Item -Recurse -LiteralPath examples/swatch -Destination (Join-Path $root 'sample') -ErrorAction Stop
+$h = 'b7c6227e97396982272419f68822a21a68c2b92d018b2e9d0153567269d81716'
+if ((Get-FileHash -LiteralPath (Join-Path $root 'sample/plan.json')).Hash -ne $h) { throw 'plan digest' }
+Push-Location $root
+try {
+    function Invoke-SwatchStep {
+        & $cli --workspace $root --json @args
+        if ($LASTEXITCODE) { throw "geo-eval $LASTEXITCODE" }
+    }
+    Invoke-SwatchStep plan --spec sample/plan.json --out plan1
+    Invoke-SwatchStep import --plan plan1 --input sample/runs.jsonl --format jsonl --out draft --data-version 1.0.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep annotation-export --bundle draft --out template --expected-plan-sha256 $h
+    Invoke-SwatchStep annotation-import --bundle draft --input sample/review.json --assets sample/assets --out reviewed --data-version 1.1.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep freeze --bundle reviewed --out frozen --data-version 1.2.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep validate --bundle frozen --require-frozen --expected-plan-sha256 $h
+    Invoke-SwatchStep evaluate --bundle frozen --config sample/analysis.json --out result --expected-plan-sha256 $h
+    Invoke-SwatchStep reproduce --bundle frozen --analysis result --out replay --expected-plan-sha256 $h
+} finally { Pop-Location }
+~~~
+
+Plan 记录和集合已排序，键排序后按紧凑 ASCII 转义 JSON 编码，末尾不换行。tests/test_release.py 核查上述独立常量和回答原件摘要。将 answer.txt 与 JSONL 第一条比较。两次尝试一次超时，有效覆盖 1/2。唯一有效回答提及目标，重复出现的同一事实计一次，提及率和事实准确率各为 1/1。两项预期命中一项。两条边各自部分支持，完整支持为 0/2，联合可确认编号和纸样条件。核对 expected.json、两份证据的裁决及 result 和 replay 的六个输出摘要。虚构样本不能说明真实平台效果。
+
+### D32 本地批处理测量
+
+原 30 秒先导未达。优化后源码三次分别为 61.2995846、62.4713777、61.2712880 秒。本机批准阈值为每次 90 秒和 512 MiB。此前 M5 候选在同一 Windows 11 机器上的 3.14.11 安装件在 1,000 槽、996 个回答和 24,310 对上生成相同六份载荷。
+
+| D32 | s | MiB |
+|---|---:|---:|
+| 1 | 64.8387121 | 320.4765625 |
+| 2 | 69.483838 | 321.75390625 |
+| 3 | 74.7892228 | 319.61328125 |
+
+限本机单进程批处理，不外推至 3.13，不承诺实时监测、高并发或 SLA。参见[安全](SECURITY.md)、[权利](COPYRIGHT.md)与[变更记录](CHANGELOG.md)。
 
 ## 从源码根目录运行
 
-在本地 Git 工程根使用 PowerShell，沿用 Windows AMD64 CPython 3.14.11 的 `.venv` 和 [pyproject.toml](pyproject.toml) 列出的五项依赖版本。目标范围为 Python 3.13–3.14，目前仅实测上述 3.14 环境。以下命令直接导入本地源码，无需安装项目自身。
+在本地 Git 工程根使用 PowerShell，沿用 Windows AMD64 CPython 3.14.11 的 `.venv` 和 [pyproject.toml](pyproject.toml) 列出的五项依赖版本。要求 Python >=3.14.11,<3.15，此处源码命令使用 3.14.11。以下命令直接导入本地源码，无需安装项目自身。
 
 ```powershell
 .\.venv\Scripts\python.exe -IB -X utf8 -c "import sys,runpy; sys.path.insert(0,'src'); runpy.run_module('geo_eval',run_name='__main__')" --help
@@ -14,7 +75,7 @@
 .\.venv\Scripts\python.exe -IB -X utf8 -c "import sys,unittest; sys.path.insert(0,'src'); unittest.main(module=None,argv=['unittest','discover','-s','tests','-v'])"
 ```
 
-帮助命令打印用法，版本命令打印 `geo-eval 0.1.0 (unreleased)`，均退出 0。缺少参数或参数不受支持时退出 2。最后一条命令运行合成测试，包含本地 Git 隔离检查。
+帮助命令打印用法，版本命令打印 `geo-eval 0.1.0`，均退出 0。缺少参数或参数不受支持时退出 2。最后一条命令运行合成测试，包含本地 Git 隔离检查。
 
 ## 本地计划快照
 

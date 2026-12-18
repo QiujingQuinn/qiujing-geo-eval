@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "Cite this software version and record the artifact SHA-256. 引用本软件版本时请记录制品哈希。"
+type: software
+title: GEO Eval
+authors:
+  - name: "秋鲸 Quinn"
+version: "0.1.0"
+license: Apache-2.0

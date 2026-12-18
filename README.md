@@ -1,17 +1,78 @@
 # GEO Eval
 
-[简体中文](README.zh-CN.md) · 秋鲸 Quinn · Proposed v0.1.0 · Unreleased
+[简体中文](README.zh-CN.md) · 秋鲸 Quinn · v0.1.0 · Local qualification candidate
 
-The candidate distribution name is `qiujing-geo-eval`. The local `geo_eval`
+The distribution name is `qiujing-geo-eval`. The local `geo_eval`
 package checks one UTF-8 JSON input against a built-in GEO Eval definition.
 The CLI checks local plans, imports drafts, migrates historical records
 and exchanges private Claim Matrix candidates. It supports human review, freeze, evaluation and reproduction.
+
+## Offline candidate and support boundary
+
+GEO Eval measures visibility, factual accuracy, citation support, coverage, freshness and stability. [GEO-02](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/engineering-practice/02/geo-evaluation-framework.en.md) defines the measurement framework. [MECH-03](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/retrieval-and-recommendation/01/ai-citations-and-recommendations.en.md) separates mention, recommendation and observed citation from actual influence. [GEO-16](https://github.com/QiujingQuinn/qiujing-research/blob/dfe3a99169c61deabff53c551633fdbdc8b90039/GEO/engineering-practice/06/research-data-contract.en.md) informs replay. For historical work obtain authorized originals from QiujingQuinn/qiujing-research at dfe3a99169c61deabff53c551633fdbdc8b90039 under GEO/engineering-practice/06/repro. Verify Git objects, the manifest and the independent Plan digest. This project supplies no historical fixture. Missing originals preclude full historical replay.
+
+D34 narrows D33 for 0.1.0. Full workflows require Windows AMD64, CPython >=3.14.11,<3.15, a local fixed NTFS volume, a private non-synced workspace and one writer. Only 3.14.11 has been tested in this range. Recheck future patches. The earlier M5 candidate passed installation and compatibility checks on 3.13.17. Python 3.13 is outside the release and maintenance scope. Keep checkout, environment and data separate. Never use the launcher directory or checkout as a workspace. Shares, multiple writers and macOS are unsupported. Linux 3.14 checks cover installation, pure computation and safe storage refusal only. Candidate CI is pending.
+
+### Install and replay two synthetic observations
+
+Start in the candidate checkout with PowerShell and reviewed local files. Use the exact wheel in [the release lock](locks/release.lock), the matching runtime lock and an independently verified pip wheel. Keep the new environment, workspace and temporary files private. The example requires no network.
+
+~~~powershell
+$python = Read-Host 'Full path to approved python.exe'
+$wheelhouse = Read-Host 'Reviewed local wheelhouse with application and five dependencies'
+$envDir = Read-Host 'New environment path outside the checkout and workspace'
+$root = Read-Host 'Existing empty private NTFS workspace'
+$abi = & $python -IB -c "import sys; print('cp%d%d' % sys.version_info[:2])"
+& $python -IB -m venv --without-pip $envDir
+if ($LASTEXITCODE) { throw 'venv' }
+$py = Join-Path $envDir 'Scripts/python.exe'
+$pipWheel = Read-Host 'Full path to pip-26.3-py3-none-any.whl'
+if ((Get-FileHash -LiteralPath $pipWheel).Hash -ne 'f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13') { throw 'pip digest' }
+$bootstrap = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+& $py -IB -X utf8 -c $bootstrap $pipWheel --isolated --disable-pip-version-check --no-cache-dir install --no-index --only-binary=:all: --require-hashes --find-links $wheelhouse -r "locks/win-$abi.lock" -r locks/release.lock
+if ($LASTEXITCODE) { throw 'install' }
+& $py -IB -X utf8 -c $bootstrap $pipWheel --isolated --disable-pip-version-check --no-cache-dir check
+if ($LASTEXITCODE) { throw 'pip check' }
+$cli = Join-Path $envDir 'Scripts/geo-eval.exe'
+Copy-Item -Recurse -LiteralPath examples/swatch -Destination (Join-Path $root 'sample') -ErrorAction Stop
+$h = 'b7c6227e97396982272419f68822a21a68c2b92d018b2e9d0153567269d81716'
+if ((Get-FileHash -LiteralPath (Join-Path $root 'sample/plan.json')).Hash -ne $h) { throw 'plan digest' }
+Push-Location $root
+try {
+    function Invoke-SwatchStep {
+        & $cli --workspace $root --json @args
+        if ($LASTEXITCODE) { throw "geo-eval $LASTEXITCODE" }
+    }
+    Invoke-SwatchStep plan --spec sample/plan.json --out plan1
+    Invoke-SwatchStep import --plan plan1 --input sample/runs.jsonl --format jsonl --out draft --data-version 1.0.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep annotation-export --bundle draft --out template --expected-plan-sha256 $h
+    Invoke-SwatchStep annotation-import --bundle draft --input sample/review.json --assets sample/assets --out reviewed --data-version 1.1.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep freeze --bundle reviewed --out frozen --data-version 1.2.0 --expected-plan-sha256 $h
+    Invoke-SwatchStep validate --bundle frozen --require-frozen --expected-plan-sha256 $h
+    Invoke-SwatchStep evaluate --bundle frozen --config sample/analysis.json --out result --expected-plan-sha256 $h
+    Invoke-SwatchStep reproduce --bundle frozen --analysis result --out replay --expected-plan-sha256 $h
+} finally { Pop-Location }
+~~~
+
+The Plan already has ordered records and sets. Hash compact, ASCII-escaped JSON with sorted keys and no final newline. The independent constant above and the original answer digest are tested in tests/test_release.py. Check answer.txt against the first JSONL record. Of two attempts, one timed out. Valid coverage is 1/2. The single answer mentions the target and repeats one correct fact, giving mention and factual accuracy 1/1 each. Only one of two expected facts appears. Each edge gives partial support, so zero of two edges fully support the claim. Together they establish its number and paper condition. Compare expected.json, the two reviews of supporting material and all six output hashes between result and replay. This fictional example provides no platform evidence.
+
+### D32 local batch measurements
+
+The original 30 second pilot failed. Optimized source runs took 61.2995846, 62.4713777 and 61.2712880 seconds. The approved local limits are 90 seconds and 512 MiB per run. The earlier M5 candidate installed on 3.14.11 produced the same six files for 1,000 slots, 996 answers and 24,310 pairs on the same Windows 11 machine.
+
+| D32 | s | MiB |
+|---|---:|---:|
+| 1 | 64.8387121 | 320.4765625 |
+| 2 | 69.483838 | 321.75390625 |
+| 3 | 74.7892228 | 319.61328125 |
+
+These are single-process batch observations. They imply no 3.13 performance result, real-time monitoring, concurrency guarantee or SLA. See [security](SECURITY.md), [rights](COPYRIGHT.md) and [change history](CHANGELOG.md).
 
 ## Run from the source root
 
 Use PowerShell from this Git checkout with the existing Windows AMD64 CPython
 3.14.11 `.venv` and the five versions in [pyproject.toml](pyproject.toml).
-The Python target is 3.13–3.14. Only this 3.14 environment was tested.
+The Python requirement is >=3.14.11,<3.15. This source command uses 3.14.11.
 These commands import local sources directly. No project installation is needed.
 
 ```powershell
@@ -20,7 +81,7 @@ These commands import local sources directly. No project installation is needed.
 .\.venv\Scripts\python.exe -IB -X utf8 -c "import sys,unittest; sys.path.insert(0,'src'); unittest.main(module=None,argv=['unittest','discover','-s','tests','-v'])"
 ```
 
-Help prints usage. Version prints `geo-eval 0.1.0 (unreleased)`. Both exit 0.
+Help prints usage. Version prints `geo-eval 0.1.0`. Both exit 0.
 Missing or unsupported arguments exit 2. The last command runs synthetic tests,
 including local Git isolation checks.
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from referencing.exceptions import Unresolvable
+from test_entry import child_import
 
 from geo_eval.contract import schema
 from geo_eval.validation import check
@@ -63,7 +64,7 @@ def audit(event, args):
         raise AssertionError(event)
 
 sys.addaudithook(audit)
-sys.path.insert(0, 'src')
+""" + child_import() + """
 from geo_eval.validation import check
 from geo_eval.contract import schema
 from geo_eval.validation.diagnostics import Failure

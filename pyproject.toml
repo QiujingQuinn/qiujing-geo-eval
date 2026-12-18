@@ -1,9 +1,23 @@
+[build-system]
+requires = ["flit-core==4.2.0"]
+build-backend = "flit_core.buildapi"
+
+[tool.flit.module]
+name = "geo_eval"
+
 [project]
 name = "qiujing-geo-eval"
 version = "0.1.0"
-description = "GEO Eval local contract checks (unreleased)"
-requires-python = ">=3.13,<3.15"
+description = "Offline evaluation and replay of manually reviewed GEO studies"
+requires-python = ">=3.14.11,<3.15"
+authors = [{name = "秋鲸 Quinn"}]
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+classifiers = [
+    "Environment :: Console",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: Microsoft :: Windows",
+]
 dependencies = [
     "jsonschema==4.26.0",
     "attrs==26.1.0",

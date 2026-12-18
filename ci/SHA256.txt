@@ -1,0 +1,2 @@
+b419304e330cd42512dc62fe5053dc6796394eac5bc888b76aa181de9c8a9896  qiujing_geo_eval-0.1.0-py3-none-any.whl
+d35bd1a55c61e556daf6403070e2f986a42d5f92f02217cad14d66bd59ae6133  qiujing_geo_eval-0.1.0.tar.gz

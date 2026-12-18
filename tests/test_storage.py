@@ -8,6 +8,7 @@ import stat
 import unittest
 from unittest.mock import patch
 
+import geo_eval.storage
 from geo_eval.operations import plan, validate
 from geo_eval.contract import loads
 from geo_eval.planner import prepare, compare
@@ -21,6 +22,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+CODE_ROOT = Path(geo_eval.storage.__file__).absolute().parents[3]
 ROOT = Path(__file__).absolute().parents[2] / "04-M2-Test-Workspace"
 
 
@@ -124,11 +126,11 @@ class Security(Local):
                       str(ROOT / "sibling")]:
             with self.subTest(value=value):
                 self.denied(4, self.ws.name, value)
-        self.denied(4, Workspace, Path(__file__).absolute().parents[1])
+        self.denied(4, Workspace, CODE_ROOT)
         self.assertEqual(self.ws.name(self.root / "inbox/spec"), "inbox/spec")
 
     def test_ancestor_of_checkout(self):
-        self.denied(4, Workspace, ROOT.parent)
+        self.denied(4, Workspace, CODE_ROOT.parent)
 
     def test_collisions(self):
         self.denied(4, self.ws.read, "inbox/SPEC")

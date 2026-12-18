@@ -40,10 +40,10 @@ class Once(argparse.Action):
 
 def _parser():
     parser = Parser(prog="geo-eval", allow_abbrev=False,
-                    description="GEO Eval (unreleased). Plans, human review, freeze, analysis and reproduction. "
+                    description="GEO Eval. Plans, human review, freeze, analysis and reproduction. "
                                 "See README for commands and workspace requirements.")
     parser.add_argument("--version", action="version",
-                        version=f"%(prog)s {__version__} (unreleased)")
+                        version=f"%(prog)s {__version__}")
     parser.add_argument("--workspace", required=True, action=Once)
     parser.add_argument("--json", action="store_true")
     commands = parser.add_subparsers(required=True, dest="operation", metavar="COMMAND")

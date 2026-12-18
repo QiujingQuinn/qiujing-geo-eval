@@ -8,8 +8,7 @@ from geo_eval.validation import check
 from test_fixture import queries_csv, fixture, compact
 from test_storage import Local, digest
 
-ENTRY = ("import sys,runpy; sys.path.insert(0,'src'); "
-         "runpy.run_module('geo_eval',run_name='__main__')")
+from test_entry import CLI as ENTRY
 
 
 class Commands(Local):

@@ -1,5 +1,8 @@
 import subprocess
 import sys
+import sysconfig
+
+import geo_eval
 import tomllib
 import unittest
 from pathlib import Path
@@ -7,11 +10,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def child_import():
+    """Repeat the parent's import mode and verify the child's package origin."""
+    origin = Path(geo_eval.__file__).resolve()
+    checkout = ROOT / "src"
+    source = origin == (checkout / "geo_eval/__init__.py").resolve()
+    location = checkout if source else Path(sysconfig.get_path("purelib"))
+    expected = (location / "geo_eval/__init__.py").resolve()
+    if origin != expected:
+        raise RuntimeError("Unexpected test package location")
+    code = "import sys, runpy; from pathlib import Path; "
+    if source:
+        code += f"sys.path.insert(0, {str(checkout)!r}); "
+    else:
+        code += f"assert {str(checkout)!r} not in sys.path; "
+    return code + f"import geo_eval; assert Path(geo_eval.__file__).resolve() == Path({str(expected)!r}); "
+
+
+CLI = child_import() + "runpy.run_module('geo_eval',run_name='__main__')"
+
+
 class Entry(unittest.TestCase):
     def cli(self, *args):
-        return subprocess.run([sys.executable, "-IB", "-c",
-                               "import sys,runpy; sys.path.insert(0,'src'); "
-                               "runpy.run_module('geo_eval',run_name='__main__')", *args],
+        return subprocess.run([sys.executable, "-IB", "-c", CLI, *args],
                               cwd=ROOT, capture_output=True)
 
     def test_help(self):
@@ -19,11 +40,12 @@ class Entry(unittest.TestCase):
         self.assertEqual((p.returncode, p.stderr), (0, b""))
         self.assertIn(b"--version", p.stdout)
         self.assertNotIn(b"validate", p.stdout)
+        self.assertNotIn(b"unreleased", p.stdout.lower())
 
     def test_version(self):
         p = self.cli("--version")
         self.assertEqual((p.returncode, p.stdout.strip(), p.stderr),
-                         (0, b"geo-eval 0.1.0 (unreleased)", b""))
+                         (0, b"geo-eval 0.1.0", b""))
         project = tomllib.loads((ROOT/"pyproject.toml").read_text("utf-8"))["project"]
         self.assertEqual((project["name"], project["version"]), ("qiujing-geo-eval", "0.1.0"))
 

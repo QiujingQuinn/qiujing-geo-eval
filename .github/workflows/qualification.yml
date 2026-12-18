@@ -1,0 +1,49 @@
+name: Candidate checks
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Approved full commit after runner, Python, Action, advisory and quota review
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.job }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: windows-amd64-31411
+            os: windows-2025
+          - job: linux-x64-31411
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check dispatch and runner before checkout
+        shell: pwsh
+        env:
+          REVIEWED: ${{ inputs.reviewed_sha }}
+        run: |
+          if ($env:GITHUB_SHA -cne $env:REVIEWED -or $env:RUNNER_ARCH -ne 'X64') { throw 'Unreviewed target' }
+          Write-Output "$env:RUNNER_OS $env:ImageOS $env:ImageVersion $env:GITHUB_SHA"
+          if ($IsWindows) {
+            $path = [Environment]::GetFolderPath('LocalApplicationData')
+            $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
+            if ($drive.DriveType -ne 'Fixed' -or $drive.DriveFormat -ne 'NTFS') { throw 'Fixed NTFS required' }
+            Write-Output "Test volume $($drive.Name) $($drive.DriveFormat)"
+            "QUALIFICATION_PARENT=$path" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.14.11"
+          architecture: x64
+          check-latest: false
+      - name: Verify runtime, build and test source and installation
+        run: python -IB -X utf8 -u ci/qualify.py

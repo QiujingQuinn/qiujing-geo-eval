@@ -4,7 +4,7 @@ Work only on the current approved task. Read the applicable requirements, contra
 tests and authorization first. Check Git root, branch, HEAD, status, staged and
 unstaged changes. Preserve unrelated work and record untracked candidates.
 
-Use the existing approved Python environment. Targets are CPython 3.13–3.14.
+Use the existing approved Python environment. Target CPython >=3.14.11,<3.15 on Windows AMD64. Only 3.14.11 has been tested in this range.
 Run from the repository root in PowerShell without installing this project.
 
 ```powershell

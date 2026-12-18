@@ -1,1 +1,14 @@
 /src/geo_eval/contract/geo-eval-contract.schema.json -text
+/examples/swatch/** -text
+/src/geo_eval/**/*.py -text
+/LICENSE -text
+/THIRD_PARTY.md -text
+/pyproject.toml -text
+
+# Preserve reviewed mixed line endings on every platform.
+/.gitattributes -text
+/.gitignore -text
+/ci/bulk_links.py -text
+/ci/regression.py -text
+/tests/test_history.py -text
+/tests/test_matrix.py -text
