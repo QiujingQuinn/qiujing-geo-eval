@@ -105,7 +105,9 @@ if __name__ == "__main__":
     assert sys.flags.isolated and not sys.flags.optimize and os.name == "nt"
     assert Path(geo_eval.__file__).resolve().is_relative_to(Path(sysconfig.get_path("purelib")).resolve())
     root = Path(sys.argv[1]).resolve() / ("bulk-" + secrets.token_hex(8))
+    import runpy
     root.mkdir(mode=0o700)
+    runpy.run_path(str(Path(__file__).with_name("qualify.py")))["windows_probe"]("bulk", root)
     print(sys.executable, geo_eval.__file__, root)
     states = []
     for kind in ("symlink", "junction", "hardlink"):

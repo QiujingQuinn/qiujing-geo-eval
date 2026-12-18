@@ -41,6 +41,8 @@ def main(mode, focus=False, workspace=None):
         import test_storage
         assert workspace.is_absolute() and workspace.is_dir()
         assert not workspace.is_relative_to(ROOT)
+        import runpy
+        runpy.run_path(str(ROOT / "ci/qualify.py"))["windows_probe"](mode, workspace)
         test_storage.ROOT = workspace
         print("NTFS test workspace", workspace, flush=True)
     import test_entry

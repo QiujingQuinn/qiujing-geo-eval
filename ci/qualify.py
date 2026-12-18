@@ -201,13 +201,104 @@ def prepare(tmp, reviewed_store):
     command(python, '-IB', '-c', 'from geo_eval.contract import schema; schema._load()', cwd=tmp)
     workspace = tmp/'04-M2-Test-Workspace'
     if WINDOWS:
-        workspace.mkdir(mode=0o700, exist_ok=True)
+        workspace.mkdir(mode=0o700)
+        windows_probe('creator', workspace)
     else:
         result = subprocess.run([cli, '--workspace', tmp, '--json', 'validate', '--bundle', 'missing'],
                                 cwd=tmp, capture_output=True)
         print('Linux storage', result.returncode, result.stdout)
         assert result.returncode == 4 and json.loads(result.stdout)['diagnostics'][0]['code'] == 'unsafe_path'
     return source, python, workspace
+
+
+def windows_probe(role, root):
+    '''Inspect this process and fresh NTFS objects without changing security.'''
+    import ctypes as c
+    from ctypes import wintypes as w
+    import re
+    import secrets
+
+    adv = c.WinDLL('advapi32', use_last_error=True)
+    free = c.WinDLL('kernel32').LocalFree
+    free.argtypes, free.restype = [c.c_void_p], c.c_void_p
+
+    def require(ok):
+        if not ok:
+            raise c.WinError(c.get_last_error())
+
+    def sid(pointer):
+        if not pointer:
+            return None
+        text = w.LPWSTR()
+        require(adv.ConvertSidToStringSidW(c.c_void_p(pointer), c.byref(text)))
+        try:
+            return text.value
+        finally:
+            free(text)
+
+    def token(kind):
+        # GetCurrentProcessToken pseudo-handle, query only. SID points into buf.
+        buf = c.create_string_buffer(c.sizeof(w.DWORD) if kind == 20 else 512)
+        require(adv.GetTokenInformation(c.c_void_p(-4), kind, buf, len(buf), c.byref(w.DWORD())))
+        if kind == 20:  # TokenElevation
+            return w.DWORD.from_buffer(buf).value
+        return sid(c.c_void_p.from_buffer(buf).value)
+
+    user, default = token(1), token(4)
+    require(user and default)
+
+    def label(value):
+        if value in (None, 'S-1-5-32-544', 'S-1-5-18'):
+            return {None: None, 'S-1-5-32-544': 'BA', 'S-1-5-18': 'SY'}[value]
+        return 'sid-' + sha256(value.encode('ascii')).hexdigest()[:16]
+
+    print(json.dumps(dict(role=role, TokenUser=label(user), TokenOwner=label(default),
+                          TokenElevation=token(20), default_is_user=default == user)), flush=True)
+
+    def describe(name, path):
+        owner, acl, sd = c.c_void_p(), c.c_void_p(), c.c_void_p()
+        status = adv.GetNamedSecurityInfoW(str(path), 1, 5, c.byref(owner), None,
+                                           c.byref(acl), None, c.byref(sd))
+        if status:
+            raise c.WinError(status)
+        text = w.LPWSTR()
+        try:
+            actual = sid(owner.value)
+            rules = None
+            if acl:
+                require(adv.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    sd, 1, 4, c.byref(text), None))
+                rules = re.sub(r'S-1-(?:\d+-)+\d+', lambda m: label(m[0]), text.value)
+            print(json.dumps(dict(role=role, object=name, owner=label(actual),
+                                  owner_is_user=actual == user, owner_is_default=actual == default,
+                                  dacl=rules)), flush=True)
+        finally:
+            if text:
+                free(text)
+            free(sd)
+
+    describe('root', root)
+    if role == 'creator':
+        return
+
+    from geo_eval.storage import Workspace, windows
+    # Keep the sample outside a possibly rejected root, in the same fresh CI temp.
+    parent = root.parent.parent if role == 'bulk' else root.parent
+    if parent != Path.cwd() or parent.is_relative_to(ROOT):
+        raise RuntimeError('Expected the isolated qualification directory')
+    sample = parent / ('case-' + secrets.token_hex(10))
+    sample.mkdir(mode=0o700)
+    child = sample / 'inbox'
+    child.mkdir()
+    file = child / 'probe'
+    file.touch(exist_ok=False)
+    for name, path in [('case-0700', sample), ('inherited-dir', child), ('file', file)]:
+        describe(name, path)
+    # Diagnostic metadata never grants access. Exercise unmodified product checks.
+    Workspace(root)
+    Workspace(sample)
+    with windows.opened(child, directory=True), windows.opened(file):
+        print(role, 'NTFS workspace probe passed', flush=True)
 
 
 def main(tmp):
