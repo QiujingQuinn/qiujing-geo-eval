@@ -200,15 +200,164 @@ def prepare(tmp, reviewed_store):
     print('CLI version', version.strip(), flush=True)
     command(python, '-IB', '-c', 'from geo_eval.contract import schema; schema._load()', cwd=tmp)
     workspace = tmp/'04-M2-Test-Workspace'
-    if WINDOWS:
-        workspace.mkdir(mode=0o700)
-        windows_probe('creator', workspace)
-    else:
+    if not WINDOWS:
         result = subprocess.run([cli, '--workspace', tmp, '--json', 'validate', '--bundle', 'missing'],
                                 cwd=tmp, capture_output=True)
         print('Linux storage', result.returncode, result.stdout)
         assert result.returncode == 4 and json.loads(result.stdout)['diagnostics'][0]['code'] == 'unsafe_path'
     return source, python, workspace
+
+
+def token_state(handle):
+    """Snapshot a Windows x64 primary token. Never compare native pointer values."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    adv = c.WinDLL('advapi32', use_last_error=True)
+    if c.sizeof(c.c_void_p) != 8:
+        raise RuntimeError('Expected x64')
+
+    def info(kind):
+        size = w.DWORD()
+        if kind == 20:  # TOKEN_ELEVATION requires exactly one DWORD.
+            size.value = c.sizeof(w.DWORD)
+        elif (adv.GetTokenInformation(handle, kind, None, 0, c.byref(size))
+                or c.get_last_error() != 122 or not size.value):
+            raise c.WinError(c.get_last_error())
+        buf = c.create_string_buffer(size.value)
+        if not adv.GetTokenInformation(handle, kind, buf, len(buf), c.byref(size)):
+            raise c.WinError(c.get_last_error())
+        return buf
+
+    def sid(buf, offset=0):
+        ptr = c.c_void_p.from_buffer(buf, offset)
+        if not ptr or not adv.IsValidSid(ptr):
+            raise RuntimeError('Invalid token SID')
+        return c.string_at(ptr, adv.GetLengthSid(ptr))
+
+    def sid_attributes(buf, offset=0):
+        return sid(buf, offset), w.DWORD.from_buffer(buf, offset+8).value
+
+    stats = info(10)  # TOKEN_STATISTICS: two LUIDs, expiration, TokenType
+    if w.DWORD.from_buffer(stats, 24).value != 1:
+        raise RuntimeError('Primary token required')
+    groups = info(2)
+    # TOKEN_GROUPS aligns the first SID_AND_ATTRIBUTES on an 8-byte boundary.
+    members = tuple(sid_attributes(groups, 8+16*i)
+                    for i in range(w.DWORD.from_buffer(groups).value))
+    dacl = info(6)
+    ptr = c.c_void_p.from_buffer(dacl).value
+    acl = None if not ptr else c.string_at(ptr, w.WORD.from_address(ptr+2).value)
+    user = sid(info(1))
+    elevation = info(20)
+    fixed = (user, members, info(3).raw, sid(info(5)), acl, sid_attributes(info(25)),
+             info(12).raw, elevation.raw, stats.raw[8:16])
+    return dict(token_id=stats.raw[:8].hex(), modified=stats.raw[48:56].hex(),
+                fixed=sha256(repr(fixed).encode('ascii')).hexdigest(),
+                user=user.hex(), owner=sid(info(4)).hex(), elevated=w.DWORD.from_buffer(elevation).value)
+
+
+def independent(parent, child):
+    # Primary tokens are exclusive to a process (MS-ERREF STATUS_TOKEN_ALREADY_IN_USE).
+    if parent['token_id'] == child['token_id'] or parent['fixed'] != child['fixed']:
+        raise RuntimeError('Shared token or different security context')
+
+
+def parent_state(pid):
+    """Read the live launcher, using only limited process query and TOKEN_QUERY."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    if pid != os.getppid() or pid == os.getpid():
+        raise RuntimeError('Unexpected worker parent')
+    kernel = c.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = w.HANDLE
+    process = w.HANDLE(kernel.OpenProcess(0x1000, False, pid))
+    if not process:
+        raise c.WinError(c.get_last_error())
+    token = w.HANDLE()
+    try:
+        if not c.WinDLL('advapi32', use_last_error=True).OpenProcessToken(process, 8, c.byref(token)):
+            raise c.WinError(c.get_last_error())
+        return token_state(token)
+    finally:
+        if token:
+            kernel.CloseHandle(token)
+        kernel.CloseHandle(process)
+
+
+def needs_owner_change(default_is_user, owner_sid, elevated):
+    if default_is_user:
+        return False
+    # Only the Run2 BUILTIN Administrators SID (S-1-5-32-544) is in scope.
+    if owner_sid != '01020000000000052000000020020000' or elevated != 1:
+        raise RuntimeError('Unexpected default owner or elevation')
+    return True
+
+
+def worker_owner(parent_pid, parent_id):
+    """Only the fresh qualification worker may change its own primary token."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    parent = parent_state(parent_pid)
+    if parent['token_id'] != parent_id:
+        raise RuntimeError('Unexpected parent token')
+    current = c.c_void_p(-4)  # GetCurrentProcessToken, query only
+    before = token_state(current)
+    independent(parent, before)
+    if needs_owner_change(before['owner'] == before['user'], before['owner'], before['elevated']):
+        hosted = dict(GITHUB_ACTIONS='true', RUNNER_ENVIRONMENT='github-hosted',
+                      RUNNER_OS='Windows', RUNNER_ARCH='X64', GITHUB_EVENT_NAME='workflow_dispatch',
+                      GITHUB_REPOSITORY_ID='1501512271', GITHUB_REF='refs/heads/main')
+        if (any(os.environ.get(k) != v for k, v in hosted.items())
+                or Path.cwd().parent != Path(os.environ['QUALIFICATION_PARENT'])
+                or ROOT != Path(os.environ['GITHUB_WORKSPACE'])
+                or sys.prefix != sys.base_prefix
+                or [Path(s) for s in sys.argv[4:]] != [
+                    Path.cwd()/role/'Scripts/python.exe' for role in ('source', 'runtime')]
+                or __name__ != '__main__' or sys.argv[1] != '--ntfs-worker'):
+            raise RuntimeError('Unexpected default owner or unapproved environment')
+        adv = c.WinDLL('advapi32', use_last_error=True)
+        handle = w.HANDLE()
+        # TOKEN_QUERY | TOKEN_ADJUST_DEFAULT only. No duplication or privilege changes.
+        if not adv.OpenProcessToken(c.c_void_p(-1), 0x0088, c.byref(handle)):
+            raise c.WinError(c.get_last_error())
+        try:
+            if token_state(handle) != before:
+                raise RuntimeError('Worker token changed')
+            user = c.create_string_buffer(bytes.fromhex(before['user']))
+            owner = c.cast(user, c.c_void_p)  # TOKEN_OWNER consists of one PSID
+            if not adv.SetTokenInformation(handle, 4, c.byref(owner), c.sizeof(owner)):
+                raise c.WinError(c.get_last_error())
+        finally:
+            c.WinDLL('kernel32').CloseHandle(handle)
+    after = token_state(current)
+    if parent_state(parent_pid) != parent:
+        raise RuntimeError('Launcher token changed before workspace creation')
+    expected = dict(before, owner=before['user'])
+    if before['owner'] != before['user']:
+        expected['modified'] = after['modified']
+    if after != expected:
+        raise RuntimeError('Owner or token invariants failed')
+    print('NTFS worker', parent['token_id'], before['token_id'],
+          'owner changed', before['owner'] != after['owner'], 'invariants verified', flush=True)
+    os.environ['GEO_CI_CONTEXT'] = after['fixed']
+    os.environ['GEO_CI_PARENT_TOKEN_ID'] = after['token_id']
+
+
+def launch_worker(tmp, source, python):
+    import ctypes as c
+    token = c.c_void_p(-4)
+    before = token_state(token)
+    try:
+        subprocess.run([sys._base_executable, '-IB', '-X', 'utf8', '-u', Path(__file__).resolve(),
+                        '--ntfs-worker', str(os.getpid()), before['token_id'], source, python],
+                       cwd=tmp, check=True)
+    finally:
+        if token_state(token) != before:
+            raise RuntimeError('Qualification parent token changed')
+        print('Qualification parent token unchanged', before['token_id'], flush=True)
 
 
 def windows_probe(role, root):
@@ -277,7 +426,12 @@ def windows_probe(role, root):
                 free(text)
             free(sd)
 
+        if actual != user or not acl:
+            raise RuntimeError('Unexpected test object owner or missing DACL')
+
     describe('root', root)
+    if role != 'creator':
+        verify_descendant(role)
     if role == 'creator':
         return
 
@@ -300,9 +454,49 @@ def windows_probe(role, root):
     with windows.opened(child, directory=True), windows.opened(file):
         print(role, 'NTFS workspace probe passed', flush=True)
 
+    if role in ('source', 'installed'):
+        from test_entry import CLI
+        from test_fixture import compact, fixture
+        ws = Workspace(sample)
+        spec = compact(fixture())
+        ws.write('inbox/spec', spec)
+        if ws.read('inbox/spec').data != spec:
+            raise RuntimeError('Workspace readback mismatch')
+        # Use the regression CLI entry point. The child observes its own token.
+        code = ("import runpy; runpy.run_path(" + repr(str(Path(__file__).resolve())) +
+                ")['verify_descendant']('cli'); " + CLI)
+        result = subprocess.run([sys.executable, '-IB', '-X', 'utf8', '-c', code,
+                                 '--workspace', sample, '--json', 'plan', '--spec', 'inbox/spec',
+                                 '--out', 'snapshot'], stdout=subprocess.PIPE, check=True)
+        if (json.loads(result.stdout)['exit_code'] != 0
+                or ws.read('snapshot/plan.json').data != spec
+                or ws.read('snapshot/plan-sha256.txt').data != (sha256(spec).hexdigest()+'\n').encode()):
+            raise RuntimeError('CLI readback mismatch')
+        for path in (sample/'snapshot', sample/'snapshot/plan.json', sample/'snapshot/plan-sha256.txt'):
+            describe('cli-'+path.name, path)
+        print(role, 'CLI workspace readback passed', flush=True)
+
+
+def verify_descendant(role):
+    import ctypes as c
+    state = token_state(c.c_void_p(-4))
+    independent(dict(token_id=os.environ['GEO_CI_PARENT_TOKEN_ID'],
+                     fixed=os.environ['GEO_CI_CONTEXT']), state)
+    if state['user'] != state['owner']:
+        raise RuntimeError('Unexpected test process default owner')
+    os.environ['GEO_CI_PARENT_TOKEN_ID'] = state['token_id']
+    print(role, 'TokenId', state['token_id'], 'owner verified', file=sys.stderr, flush=True)
+
 
 def main(tmp):
     source, python, workspace = prepare(tmp, Path(os.environ['QUALIFICATION_WHEELS']))
+    if WINDOWS:
+        launch_worker(tmp, source, python)
+    else:
+        run_tests(tmp, source, python, workspace)
+
+
+def run_tests(tmp, source, python, workspace):
     failures = []
     for mode, exe in [('source', source), ('installed', python)]:
         print('::group::'+mode, flush=True)
@@ -317,6 +511,17 @@ def main(tmp):
 
 
 if __name__ == '__main__':
-    parent = os.environ['QUALIFICATION_PARENT'] if WINDOWS else None
-    with tempfile.TemporaryDirectory(dir=parent) as name:
-        main(Path(name))
+    if WINDOWS and sys.argv[1:2] == ['--ntfs-worker']:
+        check_runtime(sys.version_info[:3], sysconfig.get_config_var('Py_GIL_DISABLED'))
+        tmp = Path.cwd()
+        if tmp.is_relative_to(ROOT) or len(sys.argv) != 6:
+            raise RuntimeError('Expected isolated test worker')
+        worker_owner(int(sys.argv[2]), sys.argv[3])
+        workspace = tmp/'04-M2-Test-Workspace'
+        workspace.mkdir(mode=0o700)
+        windows_probe('creator', workspace)
+        run_tests(tmp, Path(sys.argv[4]), Path(sys.argv[5]), workspace)
+    else:
+        parent = os.environ['QUALIFICATION_PARENT'] if WINDOWS else None
+        with tempfile.TemporaryDirectory(dir=parent) as name:
+            main(Path(name))
