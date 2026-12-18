@@ -1,0 +1,62 @@
+{
+  "python-3.14.11-linux-24.04-x64.tar.gz": {
+    "url": "https://github.com/actions/python-versions/releases/download/3.14.11-48195171397/python-3.14.11-linux-24.04-x64.tar.gz",
+    "size": 111537528,
+    "sha256": "ded22299dc644bb22b77e27ab224515d19b8488b8bae5693b1504c1fe0926636",
+    "target": "linux"
+  },
+  "python-3.14.11-win32-x64.zip": {
+    "url": "https://github.com/actions/python-versions/releases/download/3.14.11-48195171397/python-3.14.11-win32-x64.zip",
+    "size": 33109048,
+    "sha256": "7a0c1fdb6450f8924c5dbfda7991f8e551b9fbd68923765e00896a2692d1814a",
+    "target": "win"
+  },
+  "attrs-26.1.0-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+    "size": 67548,
+    "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+    "target": "all"
+  },
+  "flit_core-4.2.0-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/d9/f0/e546c28b937f094b354ca29b9060c5f1dd5043a332b2905049a51420b7a2/flit_core-4.2.0-py3-none-any.whl",
+    "size": 48025,
+    "sha256": "2bee22dc8ba89c2e35b4e1ad575e596aac945c85672dd8f3cad21b629036e044",
+    "target": "all"
+  },
+  "jsonschema-4.26.0-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/69/90/f63fb5873511e014207a475e2bb4e8b2e570d655b00ac19a9a0ca0a385ee/jsonschema-4.26.0-py3-none-any.whl",
+    "size": 90630,
+    "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce",
+    "target": "all"
+  },
+  "jsonschema_specifications-2025.9.1-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl",
+    "size": 18437,
+    "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe",
+    "target": "all"
+  },
+  "pip-26.3-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl",
+    "size": 1950951,
+    "sha256": "f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13",
+    "target": "all"
+  },
+  "referencing-0.37.0-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl",
+    "size": 26766,
+    "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
+    "target": "all"
+  },
+  "rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": {
+    "url": "https://files.pythonhosted.org/packages/22/9d/d08a1128ab199b2f0cf25bfeb0639bd05119fff4b7c47bec24ef9a8ec23f/rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "size": 371623,
+    "sha256": "eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd",
+    "target": "linux"
+  },
+  "rpds_py-2026.9.1-cp314-cp314-win_amd64.whl": {
+    "url": "https://files.pythonhosted.org/packages/a4/0b/489d48abbcc7d70cf3fbf662d9d22abf1f4650761c0a9ae05260800800d3/rpds_py-2026.9.1-cp314-cp314-win_amd64.whl",
+    "size": 222852,
+    "sha256": "837c6b305e26fe0f75b15c92cf3b2ba29e0ae19dc40b1c557b026cb426347d0c",
+    "target": "win"
+  }
+}

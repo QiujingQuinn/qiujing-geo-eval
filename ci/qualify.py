@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 import os
 import platform
-import urllib.request
 from pathlib import Path
 import stat
 import subprocess
@@ -82,31 +81,73 @@ def match_artifacts(store):
     assert lock == 'qiujing-geo-eval==0.1.0 --hash=sha256:'+expected[wheel]
 
 
-def bootstrap(store):
-    filename = 'pip-26.3-py3-none-any.whl'
-    url = ('https://files.pythonhosted.org/packages/07/25/'
-           'ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/' + filename)
-    path = store/filename
-    pin = 'f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13'
-    assert (ROOT/'locks/pip.lock').read_text('ascii').strip() == 'pip==26.3 --hash=sha256:'+pin
-    if not path.exists():
-        with urllib.request.urlopen(url, timeout=60) as response:
-            assert response.url == url and response.status == 200
-            data = response.read(1950952)
-        assert len(data) == 1950951 and sha256(data).hexdigest() == pin
-        with path.open('xb') as stream:
-            stream.write(data)
-    assert sha256(path.read_bytes()).hexdigest() == pin
-    return path
-
-
-def prepare(tmp, reviewed_store=None):
+def check_runtime(version, gil_disabled):
     if not sys.flags.isolated or sys.flags.optimize:
         raise RuntimeError('Use an isolated interpreter with assertions enabled')
-    assert tmp.is_absolute() and not tmp.is_relative_to(ROOT)
-    assert sys.implementation.name == 'cpython' and sys.version_info[:3] == (3, 14, 11)
+    if sys.implementation.name != 'cpython' or version != (3, 14, 11) or gil_disabled:
+        raise RuntimeError('Expected CPython 3.14.11 standard GIL')
+    assert sys.maxsize == 2**63 - 1
     assert (platform.system(), platform.machine().lower()) in {('Windows', 'amd64'), ('Linux', 'x86_64')}
-    assert not sysconfig.get_config_var('Py_GIL_DISABLED')
+
+
+def wheelhouse(source, store):
+    """Copy only the seven approved platform wheels into a new private directory."""
+    pins = json.loads((ROOT/'ci/bootstrap.json').read_bytes())
+    wanted = {name: pin for name, pin in pins.items()
+              if name.endswith('.whl') and pin['target'] in ('all', PLATFORM)}
+    assert len(wanted) == 7 and source.is_absolute()
+    assert source.resolve() == source and not source.is_relative_to(ROOT)
+    assert {p.name for p in source.iterdir()} == set(wanted)
+    store.mkdir()
+    for name, pin in wanted.items():
+        p = source/name
+        info = p.lstat()
+        assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+        assert not getattr(info, 'st_file_attributes', 0) & 1024
+        assert info.st_size == pin['size']
+        data = p.read_bytes()
+        if sha256(data).hexdigest() != pin['sha256']:
+            raise ValueError('Unapproved wheel: '+name)
+        with (store/name).open('xb') as f:
+            f.write(data)
+        with zipfile.ZipFile(store/name) as z:
+            seen = set()
+            for entry in z.infolist():
+                key = unicodedata.normalize('NFKC', entry.filename).casefold()
+                assert key not in seen and ':' not in key and '\\' not in key
+                assert all(x not in ('', '.', '..') for x in key.rstrip('/').split('/'))
+                seen.add(key)
+                kind = stat.S_IFMT(entry.external_attr >> 16)
+                assert kind in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
+            assert z.testzip() is None
+    pip = store/'pip-26.3-py3-none-any.whl'
+    assert (ROOT/'locks/pip.lock').read_text().strip() == (
+        'pip==26.3 --hash=sha256:'+sha256(pip.read_bytes()).hexdigest())
+    return pip
+
+
+def offline_pip(exe, pipfile, *args):
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(('PYTHON', 'PIP_'))}
+    env['PIP_CONFIG_FILE'] = os.devnull
+    cmd = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+    flags = ['--isolated', '--disable-pip-version-check', '--no-cache-dir', '--no-input']
+    if args == ('check',):
+        flags.append('check')
+    else:
+        flags.extend(['install', '--no-index', '--require-hashes', '--only-binary=:all:',
+                      '--find-links', pipfile.parent])
+        for lock in args:
+            flags.extend(['-r', ROOT/'locks'/lock])
+    subprocess.run([exe, '-IB', '-c', cmd, pipfile, *flags],
+                   env=env, cwd=pipfile.parent.parent, check=True)
+
+
+def prepare(tmp, reviewed_store):
+    check_runtime(sys.version_info[:3], sysconfig.get_config_var('Py_GIL_DISABLED'))
+    assert tmp.is_absolute() and not tmp.is_relative_to(ROOT)
+    store = tmp/'wheels'
+    pipfile = wheelhouse(reviewed_store, store)
+
     print(platform.platform(), sys.executable, sys.version, flush=True)
     os.environ.pop('PYTHONPATH', None)
     os.environ.pop('PYTHONHOME', None)
@@ -126,25 +167,8 @@ def prepare(tmp, reviewed_store=None):
         command(sys.executable, '-IB', '-m', 'venv', '--without-pip', env)
         paths.append(env/('Scripts/python.exe' if WINDOWS else 'bin/python'))
     builder, source, python = paths
-    store = tmp/'wheels'
-    store.mkdir()
-    locks = ROOT/'locks'
-    runlock = locks/f'{PLATFORM}-{ABI}.lock'
-    if reviewed_store is not None:
-        for p in reviewed_store.glob('*.whl'):
-            (store/p.name).write_bytes(p.read_bytes())
-        assert (store/'pip-26.3-py3-none-any.whl').is_file()
-    pipfile = bootstrap(store)
-
-    def pip_command(exe, *args):
-        cmd = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
-        command(exe, '-IB', '-c', cmd, pipfile, '--isolated', '--disable-pip-version-check', '--no-cache-dir', *args, cwd=tmp)
-
-    flags = ['install', '--no-index', '--require-hashes', '--only-binary=:all:', '--find-links', store]
-    if reviewed_store is None:
-        pip_command(builder, 'download', '--only-binary=:all:',
-                    '--require-hashes', '--dest', store, '-r', locks/'build.lock', '-r', runlock)
-    pip_command(builder, *flags, '-r', locks/'build.lock')
+    runlock = f'{PLATFORM}-{ABI}.lock'
+    offline_pip(builder, pipfile, 'build.lock')
     os.environ['SOURCE_DATE_EPOCH'] = '1797465600'
     command(builder, '-IB', '-c', "import flit_core.buildapi as b; b.build_sdist('../wheels'); b.build_wheel('../wheels')", cwd=tree)
     archive = store/(NAME+'.tar.gz')
@@ -165,10 +189,10 @@ def prepare(tmp, reviewed_store=None):
     assert direct == inspect(tmp/wheel.name)
     if wheel.read_bytes() != (tmp/wheel.name).read_bytes():
         raise ValueError('Rebuilt wheel differs')
-    pip_command(source, *flags, '-r', runlock)
-    pip_command(source, 'check')
-    pip_command(python, *flags, '-r', runlock, '-r', locks/'release.lock')
-    pip_command(python, 'check')
+    offline_pip(source, pipfile, runlock)
+    offline_pip(source, pipfile, 'check')
+    offline_pip(python, pipfile, runlock, 'release.lock')
+    offline_pip(python, pipfile, 'check')
     cli = python.parent/('geo-eval.exe' if WINDOWS else 'geo-eval')
     command(cli, '--help', cwd=tmp)
     version = subprocess.check_output([cli, '--version'], cwd=tmp)
@@ -187,7 +211,7 @@ def prepare(tmp, reviewed_store=None):
 
 
 def main(tmp):
-    source, python, workspace = prepare(tmp)
+    source, python, workspace = prepare(tmp, Path(os.environ['QUALIFICATION_WHEELS']))
     failures = []
     for mode, exe in [('source', source), ('installed', python)]:
         print('::group::'+mode, flush=True)

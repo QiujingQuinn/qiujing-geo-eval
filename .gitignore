@@ -89,3 +89,6 @@ runs/
 !/ci/bulk_links.py
 !/ci/regression.py
 !/ci/SHA256.txt
+!/ci/bootstrap.json
+!/ci/bootstrap.ps1
+!/ci/test_bootstrap.py

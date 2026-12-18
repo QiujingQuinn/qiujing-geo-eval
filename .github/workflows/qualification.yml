@@ -40,10 +40,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.14.11"
-          architecture: x64
-          check-latest: false
-      - name: Verify runtime, build and test source and installation
-        run: python -IB -X utf8 -u ci/qualify.py
+      - name: Verify fixed assets and run offline qualification
+        shell: pwsh
+        run: ./ci/bootstrap.ps1
