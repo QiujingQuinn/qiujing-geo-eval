@@ -1,4 +1,4 @@
-# PowerShell 7.6+ on an ephemeral, reviewed hosted runner.
+# Reviewed stable PowerShell builds on an ephemeral hosted runner.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -211,13 +211,25 @@ function New-WindowsRuntime($Archive, $Pin, $Work) {
     return "$root/python.exe"
 }
 
+function Assert-QualificationRuntime([string]$ShellVersion, [version]$RuntimeVersion) {
+    # Review new PowerShell releases separately from .NET servicing updates.
+    $branches = @{ '7.6.11' = 10; '7.7.1' = 11 }
+    if (!$branches.ContainsKey($ShellVersion)) {
+        throw "Unreviewed PowerShell $ShellVersion"
+    }
+    Assert-ToolRuntime $RuntimeVersion
+    if ($RuntimeVersion.Major -ne $branches[$ShellVersion]) {
+        throw "Unexpected runtime pairing: PowerShell $ShellVersion and .NET $RuntimeVersion"
+    }
+}
+
 function Invoke-Qualification {
+    Write-Host "PowerShell $($PSVersionTable.PSVersion) .NET $([Environment]::Version)"
+    Assert-QualificationRuntime ($PSVersionTable.PSVersion.ToString()) ([Environment]::Version)
     if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
-        $env:RUNNER_ARCH -ne 'X64' -or $PSVersionTable.PSVersion -lt [version]'7.6.10') {
+        $env:RUNNER_ARCH -ne 'X64') {
         throw 'Reviewed hosted x64 runner required'
     }
-    Write-Host "PowerShell $($PSVersionTable.PSVersion) .NET $([Environment]::Version)"
-    Assert-ToolRuntime ([Environment]::Version)
     foreach ($key in 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','SSL_CERT_FILE','SSL_CERT_DIR',
                      'LD_PRELOAD','LD_LIBRARY_PATH','PYTHONPATH','PYTHONHOME') {
         if ([Environment]::GetEnvironmentVariable($key) -or
